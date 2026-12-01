@@ -598,7 +598,7 @@ export class CodexAcpServer {
     private readonly codexProcessState: CodexProcessState | null;
     /** Brings the app-server back after a crash; `null` without a process state (tests). */
     private readonly recovery: AppServerRecovery<SessionState> | null;
-    private initializeRequest: Pick<acp.InitializeRequest, "clientInfo"> | null = null;
+    private initializeRequest: Pick<acp.InitializeRequest, "clientInfo" | "clientCapabilities"> | null = null;
     private providerUpdate: Promise<void> | null = null;
     /** The last provider update failed, so the app-server may not run the routing of the agent. */
     private providerUpdateFailed = false;
@@ -919,7 +919,7 @@ export class CodexAcpServer {
         await this.runWithProcessCheck(() => this.codexAcpClient.initialize({clientInfo: params.info, clientCapabilities}));
         this.clientInfo = params.info;
         this.clientCapabilities = clientCapabilities;
-        this.initializeRequest = {clientInfo: params.info};
+        this.initializeRequest = {clientInfo: params.info, clientCapabilities};
         this.capabilities = ClientCapabilities.fromV2(clientCapabilities);
         this.clientDelivery.reports.compareMeta = this.capabilities.airToolCallContract;
         // Boolean config options are baseline on v2, so there is nothing to probe.
@@ -1135,8 +1135,8 @@ export class CodexAcpServer {
         if (!calls) {
             throw RequestError.invalidRequest(undefined, "MCP Apps were not negotiated for this client");
         }
-        const appServer = this.ensureAppServer();
-        if (appServer) await appServer;
+        const sessionReady = this.ensureSessionReady(sessionState);
+        if (sessionReady) await sessionReady;
         return await this.runWithProcessCheck(() => operation(calls, this.codexAcpClient.appServerClient));
     }
 
@@ -2073,7 +2073,7 @@ export class CodexAcpServer {
         await this.publishThreadHistoryTitle(session, historyState, thread, thread.turns.flatMap(turn => turn.items));
         for (const turn of thread.turns) {
             for (const item of turn.items) {
-                for (const update of await this.createHistoryUpdates(item, {clientCapabilities: this.capabilities, cwd: thread.cwd}, turn.id)) {
+                for (const update of await this.createHistoryUpdates(item, {clientCapabilities: this.capabilities, cwd: thread.cwd}, turn.id, thread.parentThreadId === null)) {
                     await session.update(update);
                 }
             }
@@ -4101,7 +4101,7 @@ export class CodexAcpServer {
                 }
                 // The activity items above replay the lifecycle of a spawn. A control call is a tool call, as in the live session.
                 if (item.type === "collabAgentToolCall" && item.tool === "spawnAgent") continue;
-                for (const update of await this.createHistoryUpdates(item, sessionState)) {
+                for (const update of await this.createHistoryUpdates(item, sessionState, undefined, sessionId === sessionState.sessionId)) {
                     await session.replayUpdate(update, replayedEntities);
                 }
             }
@@ -4191,7 +4191,7 @@ export class CodexAcpServer {
                     if (!await router.reconcileHistoryItem(threadId, item, completed, turnId)) { gaps.add(threadId); continue; }
                     if (!isOpen()) throw new SessionClosedDuringLoadError();
                 }
-                for (const update of await this.createHistoryUpdates(item, state)) {
+                for (const update of await this.createHistoryUpdates(item, state, undefined, sessionId === state.sessionId)) {
                     await session.replayUpdate(update, replayedEntities);
                 }
             }
@@ -4311,7 +4311,12 @@ export class CodexAcpServer {
         }
     }
 
-    private async createHistoryUpdates(item: ThreadItem, sessionState: Pick<SessionState, "clientCapabilities" | "cwd">, turnId: string | undefined = this.historyTurnIds.get(item)): Promise<UpdateSessionEvent[]> {
+    private async createHistoryUpdates(
+        item: ThreadItem,
+        sessionState: Pick<SessionState, "clientCapabilities" | "cwd">,
+        turnId: string | undefined = this.historyTurnIds.get(item),
+        allowMcpApps = true,
+    ): Promise<UpdateSessionEvent[]> {
         const renderer = new AcpToolCallRenderer(sessionState.clientCapabilities);
         switch (item.type) {
             case "userMessage":
@@ -4340,7 +4345,7 @@ export class CodexAcpServer {
             case "mcpToolCall":
                 return [renderer.render(McpToolReporter.started(
                     item,
-                    clientSupportsMcpApps(this.clientCapabilities) ? readMcpAppMeta(item) : null,
+                    allowMcpApps && clientSupportsMcpApps(this.clientCapabilities) ? readMcpAppMeta(item) : null,
                 ))];
             case "dynamicToolCall":
                 return [renderer.render(DynamicToolReporter.started(item))];

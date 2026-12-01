@@ -64,5 +64,7 @@ are resolved by reading the session's thread history once.
 
 Unknown sessions, unknown or app-less tool calls, and refused tools fail with
 `invalid params` (`-32602`); a client that did not negotiate the capability gets
-`invalid request` (`-32600`). App-server JSON-RPC errors keep their code, message,
-and data.
+`invalid request` (`-32600`). Subagent child sessions are not served in v1: their
+tool calls omit `_meta.lody.mcpApp`, and `_lody/mcp_apps/*` requests targeting them
+fail with `invalid request` (`-32600`). App-server JSON-RPC errors keep their code,
+message, and data.

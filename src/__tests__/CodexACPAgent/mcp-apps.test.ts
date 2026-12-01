@@ -19,7 +19,9 @@ import {
     createTestSessionState,
     setupPromptAndSendNotifications,
 } from "../acp-test-utils";
+import {createRecoveryFixture, requestsOf} from "../app-server-recovery/recovery-fixture";
 import {createMockConnections} from "./test-utils";
+import {connectSession, createThread, itemCompleted, itemStarted, sessionId as harnessSessionId} from "./v2-prompt-harness";
 
 type AppToolCallItem = Extract<ThreadItem, {type: "mcpToolCall"}>;
 
@@ -405,41 +407,98 @@ describe("MCP Apps", () => {
         });
     });
 
-    it.each(["v1", "v2"] as const)("lets subagent-session views read but not call tools over ACP %s", async (version) => {
-        const childSessionId = "child-session";
-        const received: string[] = [];
-        const mocks = createMockConnections();
-        mocks.mockCodexConnection.sendRequest.mockResolvedValue({});
-        const router = createAcpAgentRouter((connection) => {
-            const agent = new CodexAcpServer(
-                connection,
-                new CodexAcpClient(new CodexAppServerClient(mocks.mockCodexConnection as any)),
-            );
-            vi.spyOn(agent, "assertSessionMutationAllowed").mockImplementation((id: string) => {
-                if (id === childSessionId) {
-                    throw acp.RequestError.invalidRequest(undefined, "Subagent sessions do not permit client-initiated mutations");
-                }
-            });
-            vi.spyOn(agent, "mcpAppLoad").mockImplementation((async () => { received.push("load"); return {}; }) as never);
-            vi.spyOn(agent, "mcpAppResourceRead").mockImplementation((async () => { received.push("read"); return {}; }) as never);
-            vi.spyOn(agent, "mcpAppToolCall").mockImplementation((async () => { received.push("call"); return {}; }) as never);
-            return agent;
+    it.each([1, 2] as const)("omits app metadata for subagent tool calls and refuses subagent app requests over ACP v%s", async (version) => {
+        const worker = "child-thread";
+        const childSessionId = `${harnessSessionId}:subagent:${worker}`;
+        const childCall = appItem({id: "call-child-app"});
+        const completedChildCall = appItem({id: "call-child-app", status: "completed", result: appResult});
+        const h = await connectSession(version, {
+            v1ClientCapabilities: {subagents: {}, ...mcpAppsClient} as acp.ClientCapabilities,
+            clientCapabilities: {_meta: {lody: {mcpApps: {version: 1}}}},
         });
-        const clientToAgent = new TransformStream<Uint8Array, Uint8Array>();
-        const agentToClient = new TransformStream<Uint8Array, Uint8Array>();
-        router.connect(acp.ndJsonStream(agentToClient.writable, clientToAgent.readable));
-        const clientStream = acp.ndJsonStream(clientToAgent.writable, agentToClient.readable);
-        const {request, close} = await connectAndInitialize(version, clientStream);
         try {
-            await request(MCP_APP_LOAD_METHOD, {sessionId: childSessionId, toolCallId: "c"});
-            await request(MCP_APP_RESOURCE_READ_METHOD, {sessionId: childSessionId, toolCallId: "c", uri: resourceUri});
-            await expect(request(MCP_APP_TOOL_CALL_METHOD, {sessionId: childSessionId, toolCallId: "c", name: "t"}))
-                .rejects.toMatchObject({code: -32600});
-        } finally {
-            close();
-        }
+            h.setCodexResponse("thread/read", async () => ({thread: createThread()}));
+            h.emit(itemStarted({
+                type: "subAgentActivity",
+                id: "activity-child",
+                agentThreadId: worker,
+                agentPath: "/root/worker",
+                kind: "started",
+                model: null,
+                reasoningEffort: null,
+            }));
+            h.emit({...itemStarted(childCall, "child-turn-1"), params: {...itemStarted(childCall, "child-turn-1").params, threadId: worker}} as ServerNotification);
+            h.emit({...itemCompleted(completedChildCall, "child-turn-1"), params: {...itemCompleted(completedChildCall, "child-turn-1").params, threadId: worker}} as ServerNotification);
+            await h.waitForNotifications();
+            await h.request("session/list", {});
 
-        expect(received).toEqual(["load", "read"]);
+            const childToolCall = h.scopedUpdates
+                .filter(entry => entry.sessionId === childSessionId)
+                .map(entry => entry.update)
+                .find(update => (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update")
+                    && update.toolCallId === "call-child-app");
+            expect(childToolCall?._meta).toEqual({is_mcp_tool_call: true});
+
+            await expect(h.request(MCP_APP_LOAD_METHOD, {sessionId: childSessionId, toolCallId: "call-child-app"}))
+                .rejects.toMatchObject({code: -32600});
+            await expect(h.request(MCP_APP_RESOURCE_READ_METHOD, {sessionId: childSessionId, toolCallId: "call-child-app", uri: resourceUri}))
+                .rejects.toMatchObject({code: -32600});
+            await expect(h.request(MCP_APP_TOOL_CALL_METHOD, {sessionId: childSessionId, toolCallId: "call-child-app", name: "refresh_graph"}))
+                .rejects.toMatchObject({code: -32600});
+
+            await expect(h.request(MCP_APP_LOAD_METHOD, {sessionId: harnessSessionId, toolCallId: "call-child-app"}))
+                .rejects.toMatchObject({code: -32602});
+            await expect(h.request(MCP_APP_TOOL_CALL_METHOD, {sessionId: harnessSessionId, toolCallId: "call-child-app", name: "refresh_graph"}))
+                .rejects.toMatchObject({code: -32602});
+        } finally {
+            h.connection.close();
+        }
+    });
+
+    it("omits app metadata when replaying subagent history", async () => {
+        const childThreadId = "child-thread";
+        const completedChildCall = appItem({id: "call-child-app", status: "completed", result: appResult});
+        const historyFixture = createAppServerFixture({
+            "thread/read": () => ({
+                thread: {...threadWith([completedChildCall]), id: childThreadId, sessionId: childThreadId, parentThreadId: sessionId},
+            }),
+        });
+        await historyFixture.agent.initialize({protocolVersion: acp.PROTOCOL_VERSION, clientCapabilities: mcpAppsClient});
+        await historyFixture.agent.readSessionHistory({sessionId: childThreadId});
+        const replayedToolCall = historyFixture.fixture.getAcpConnectionEvents([])
+            .map(event => event.args[0]?.update)
+            .find(update => update?.sessionUpdate === "tool_call");
+        expect(replayedToolCall._meta).toEqual({is_mcp_tool_call: true});
+    });
+
+    it("preserves MCP Apps capability and resumes the session when recovering from an app-server crash on ACP v2", async () => {
+        const fixture = createRecoveryFixture();
+        const contents = [{uri: resourceUri, mimeType: "text/html;profile=mcp-app", text: "<html></html>"}];
+        await fixture.agent.initializeV2({
+            protocolVersion: 2,
+            info: {name: "mcp-app-client", version: "1.0.0"},
+            capabilities: {_meta: {lody: {mcpApps: {version: 1}}}},
+        });
+        const {sessionId: openedId} = await fixture.agent.newSession({cwd: "/work", mcpServers: []});
+        fixture.answers.set("thread/read", () => ({
+            thread: {...threadWith([completedApp]), id: openedId, sessionId: openedId},
+        }));
+        fixture.answers.set("mcpServer/resource/read", () => ({contents, originCallId: "call-app-1"}));
+
+        await fixture.kill();
+        await expect(fixture.agent.mcpAppResourceRead({sessionId: openedId, toolCallId: "call-app-1", uri: resourceUri}))
+            .resolves.toEqual({contents});
+
+        expect(fixture.servers).toHaveLength(2);
+        const restarted = fixture.current();
+        expect(requestsOf(restarted, "initialize")).toEqual([expect.objectContaining({
+            capabilities: expect.objectContaining({
+                extensions: {"io.modelcontextprotocol/ui": {mimeTypes: ["text/html;profile=mcp-app"]}},
+            }),
+        })]);
+        const methods = restarted.rpc.requests.map(request => request.method);
+        expect(methods.indexOf("thread/resume")).toBeGreaterThan(-1);
+        expect(methods.indexOf("thread/resume")).toBeLessThan(methods.indexOf("mcpServer/resource/read"));
     });
 
     it.each(["v1", "v2"] as const)("routes the three Lody MCP App methods over ACP %s with validated params", async (version) => {
