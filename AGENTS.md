@@ -136,3 +136,20 @@
 - Gate Core suggestion notifications on the client's `promptSuggestions` v1.
   Keep them outside assistant content and prompt lifecycle. Preserve native
   identity; never assign the receiving turn as the suggestion's source.
+
+## MCP Apps
+
+- Gate `capabilities.extensions["io.modelcontextprotocol/ui"]` and `_meta.lody.mcpApp`
+  on the client's `mcpApps` v1 capability (`ClientCapabilities.mcpApps`), and preserve
+  that declaration across app-server crash recovery and provider restarts on both ACP v1
+  and v2.
+- Serve MCP Apps for root sessions only in v1: omit `_meta.lody.mcpApp` on live and
+  replayed subagent tool calls, never track subagent calls on the root session, and
+  refuse `_lody/mcp_apps/*` for subagent sessions with `-32600`.
+- Pin `_lody/mcp_apps/resource/read` and `_lody/mcp_apps/tool/call` to the originating
+  thread, server, and connector, enforce `_meta.ui.visibility` (allowing absent
+  visibility) with a cache that self-invalidates across app-server restarts and MCP
+  reloads, and strip Codex `null` optional fields before returning Core payloads.
+- Run `_lody/mcp_apps/*` through `ensureSessionReady` and `runWithProcessCheck`, and
+  translate live `ResponseError` into `RequestError` only after `runWithProcessCheck`
+  so `AppServerRecovery.mapError` classifies connection loss accurately.

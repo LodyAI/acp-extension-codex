@@ -2,15 +2,7 @@ import {publishLodySessionMetadata} from "./AcpExtensions";
 import {clientSupportsNotices} from "./SessionNotice";
 import {GOAL_EXTENSION_VERSION, GOAL_CONTROL_ACTIONS} from "./GoalExtension";
 import * as acp from "@agentclientprotocol/sdk/unstable";
-import {
-    supportsLodySubagentEvents,
-    type LodyMcpAppLoadRequest,
-    type LodyMcpAppLoadResponse,
-    type LodyMcpAppResourceReadRequest,
-    type LodyMcpAppResourceReadResponse,
-    type LodyMcpAppToolCallRequest,
-    type LodyMcpAppToolCallResponse,
-} from "acp-extension-core";
+import {supportsLodySubagentEvents} from "acp-extension-core";
 import {RequestError, type SessionId, type SessionModeState} from "@agentclientprotocol/sdk/unstable";
 import {CodexEventHandler, type CompletedPlan, sanitizeProviderErrorText, failureWasReported} from "./CodexEventHandler";
 import {attachmentFileUri, desktopAttachmentHistory} from "./DesktopAttachmentHistory";
@@ -129,6 +121,7 @@ import {type AcpMcpServer, getMcpServerName, type WithAcpMcpServers} from "./Mcp
 import {
     CODEX_STEER_APPLIED_METHOD,
     CODEX_LODY_CAPABILITIES,
+    CODEX_LODY_V2_CAPABILITIES,
     AUTH_STATUS_META_KEY,
     AUTH_STATUS_UPDATE_METHOD,
     authStatusCapability,
@@ -250,7 +243,7 @@ import {ASYNC_TASK_STOP_METHOD} from "./async-tasks/AsyncTaskExtension";
 import {CodexBackgroundTerminalTasks} from "./async-tasks/CodexBackgroundTerminalTasks";
 import {clientSupportsCompaction, CodexSessionCompactions, createCompactionUpdate} from "./CodexSessionCompactions";
 import {CodexSessionToolCalls} from "./CodexSessionToolCalls";
-import {clientSupportsMcpApps, McpAppCalls, readMcpAppMeta} from "./McpApps";
+import {McpAppCalls, McpAppsService, readMcpAppMeta} from "./McpApps";
 import {
     type AgentFileChangeReport,
     type AgentFileChangeReportRequest,
@@ -331,8 +324,7 @@ export interface SessionState extends SessionIndexTitleState {
      * whatever is still open here for a turn the dead app-server process never finished.
      */
     openToolCalls: CodexSessionToolCalls;
-    /** Present only when the client negotiated `_meta.lody.mcpApps`. */
-    mcpApps?: McpAppCalls;
+    mcpApps: McpAppCalls;
 }
 
 type HistoryProjectionState = Pick<
@@ -598,7 +590,7 @@ export class CodexAcpServer {
     private readonly codexProcessState: CodexProcessState | null;
     /** Brings the app-server back after a crash; `null` without a process state (tests). */
     private readonly recovery: AppServerRecovery<SessionState> | null;
-    private initializeRequest: Pick<acp.InitializeRequest, "clientInfo" | "clientCapabilities"> | null = null;
+    private initializeRequest: {clientInfo?: acp.Implementation | null; mcpApps?: boolean} | null = null;
     private providerUpdate: Promise<void> | null = null;
     /** The last provider update failed, so the app-server may not run the routing of the agent. */
     private providerUpdateFailed = false;
@@ -623,6 +615,18 @@ export class CodexAcpServer {
         },
         beginSessionCloseFence: (sessionId) => this.beginSessionCloseFence(sessionId),
         endSessionCloseFence: (sessionId) => this.endSessionCloseFence(sessionId),
+    });
+    /** The Core `mcpApps` extension, see `McpApps.ts`. */
+    readonly mcpApps = new McpAppsService({
+        isNegotiated: () => this.capabilities.mcpApps,
+        isSubagent: (sessionId) => this.isRestrictedChild(sessionId),
+        session: (sessionId) => this.sessions.get(sessionId),
+        waitForProviderUpdate: async () => {
+            if (this.providerUpdate !== null) await this.waitForProviderUpdate();
+        },
+        ensureSessionReady: (sessionState) => this.ensureSessionReady(sessionState),
+        appServer: () => this.codexAcpClient.appServerClient,
+        runWithProcessCheck: (operation) => this.runWithProcessCheck(operation),
     });
 
     constructor(
@@ -850,13 +854,15 @@ export class CodexAcpServer {
         _params: acp.InitializeRequest,
     ): Promise<acp.InitializeResponse> {
         logger.log("Initialize request received");
+        const capabilities = ClientCapabilities.from(_params.clientCapabilities);
+        const initializeRequest = {clientInfo: _params.clientInfo ?? null, mcpApps: capabilities.mcpApps};
         const appServer = this.ensureAppServer();
         if (appServer) await appServer;
-        await this.runWithProcessCheck(() => this.codexAcpClient.initialize(_params));
+        await this.runWithProcessCheck(() => this.codexAcpClient.initialize(initializeRequest));
         this.clientInfo = _params.clientInfo ?? null;
         this.clientCapabilities = _params.clientCapabilities ?? null;
-        this.initializeRequest = _params;
-        this.capabilities = ClientCapabilities.from(_params.clientCapabilities);
+        this.initializeRequest = initializeRequest;
+        this.capabilities = capabilities;
         this.clientDelivery.reports.compareMeta = this.capabilities.airToolCallContract;
         this.booleanConfigOptionsSupported = clientSupportsBooleanConfigOptions(_params.clientCapabilities);
         this.sessionIndex.configure(_params.clientCapabilities);
@@ -914,13 +920,15 @@ export class CodexAcpServer {
         logger.log("Initialize request received", {protocolVersion: params.protocolVersion});
         // Existing capability readers take the v1 shape; v2 fields they read keep their relative path.
         const clientCapabilities = toV1ClientCapabilitiesView(params.capabilities);
+        const capabilities = ClientCapabilities.fromV2(clientCapabilities);
+        const initializeRequest = {clientInfo: params.info, mcpApps: capabilities.mcpApps};
         const appServer = this.ensureAppServer();
         if (appServer) await appServer;
-        await this.runWithProcessCheck(() => this.codexAcpClient.initialize({clientInfo: params.info, clientCapabilities}));
+        await this.runWithProcessCheck(() => this.codexAcpClient.initialize(initializeRequest));
         this.clientInfo = params.info;
         this.clientCapabilities = clientCapabilities;
-        this.initializeRequest = {clientInfo: params.info, clientCapabilities};
-        this.capabilities = ClientCapabilities.fromV2(clientCapabilities);
+        this.initializeRequest = initializeRequest;
+        this.capabilities = capabilities;
         this.clientDelivery.reports.compareMeta = this.capabilities.airToolCallContract;
         // Boolean config options are baseline on v2, so there is nothing to probe.
         this.booleanConfigOptionsSupported = true;
@@ -936,11 +944,7 @@ export class CodexAcpServer {
             },
             capabilities: {
                 _meta: {
-                    lody: {
-                        promptSuggestions: CODEX_LODY_CAPABILITIES.promptSuggestions,
-                        sessionArchive: CODEX_LODY_CAPABILITIES.sessionArchive,
-                        mcpApps: CODEX_LODY_CAPABILITIES.mcpApps,
-                    },
+                    lody: CODEX_LODY_V2_CAPABILITIES,
                 },
                 auth: {
                     _meta: {
@@ -1103,41 +1107,6 @@ export class CodexAcpServer {
                 return {};
             }
         }
-    }
-
-    async mcpAppLoad(params: LodyMcpAppLoadRequest): Promise<LodyMcpAppLoadResponse> {
-        return await this.withMcpApps(params.sessionId, (calls, appServer) =>
-            calls.load(appServer, params.sessionId, params.toolCallId));
-    }
-
-    async mcpAppResourceRead(params: LodyMcpAppResourceReadRequest): Promise<LodyMcpAppResourceReadResponse> {
-        return await this.withMcpApps(params.sessionId, (calls, appServer) =>
-            calls.readResource(appServer, params.sessionId, params.toolCallId, params.uri));
-    }
-
-    async mcpAppToolCall(
-        params: Omit<LodyMcpAppToolCallRequest, "arguments"> & {arguments?: Record<string, unknown> | undefined},
-    ): Promise<LodyMcpAppToolCallResponse> {
-        return await this.withMcpApps(params.sessionId, (calls, appServer) =>
-            calls.callTool(appServer, params.sessionId, params.toolCallId, params.name, params.arguments));
-    }
-
-    private async withMcpApps<T>(
-        sessionId: string,
-        operation: (calls: McpAppCalls, appServer: CodexAppServerClient) => Promise<T>,
-    ): Promise<T> {
-        if (this.providerUpdate !== null) await this.waitForProviderUpdate();
-        const sessionState = this.sessions.get(sessionId);
-        if (!sessionState) {
-            throw RequestError.invalidParams(undefined, `Unknown session: ${sessionId}`);
-        }
-        const calls = sessionState.mcpApps;
-        if (!calls) {
-            throw RequestError.invalidRequest(undefined, "MCP Apps were not negotiated for this client");
-        }
-        const sessionReady = this.ensureSessionReady(sessionState);
-        if (sessionReady) await sessionReady;
-        return await this.runWithProcessCheck(() => operation(calls, this.codexAcpClient.appServerClient));
     }
 
     /**
@@ -1585,6 +1554,7 @@ export class CodexAcpServer {
             compactions: new CodexSessionCompactions(),
             toolCallReports: this.clientDelivery.reports,
             openToolCalls: new CodexSessionToolCalls(),
+            mcpApps: new McpAppCalls(),
         };
         if (operation.kind === "new") sessionState.turnUsage = new CodexTurnUsage(true);
         sessionState.promptSuggestions = this.createPromptSuggestions(sessionState);
@@ -1808,7 +1778,6 @@ export class CodexAcpServer {
         const previous = this.sessions.get(sessionState.sessionId);
         previous?.asyncTasks.clear();
         void previous?.promptSuggestions?.clear();
-        if (clientSupportsMcpApps(this.clientCapabilities)) sessionState.mcpApps ??= new McpAppCalls();
         this.sessions.set(sessionState.sessionId, sessionState);
         this.clientDelivery.openSession(sessionState.sessionId);
         const v2 = AcpV2Connection.of(this.connection);
@@ -3885,6 +3854,7 @@ export class CodexAcpServer {
             compactions: new CodexSessionCompactions(),
             toolCallReports: this.clientDelivery.reports,
             openToolCalls: new CodexSessionToolCalls(),
+            mcpApps: new McpAppCalls(),
         };
         sessionState.promptSuggestions = this.createPromptSuggestions(sessionState);
         this.installSessionState(sessionState, thread.status);
@@ -3971,7 +3941,7 @@ export class CodexAcpServer {
         for await (const items of itemPages) {
             for (const item of items) {
                 if (!isOpen()) throw new SessionClosedDuringLoadError();
-                for (const update of await this.createHistoryUpdates(item, sessionState)) {
+                for (const update of await this.createHistoryUpdates(item, sessionState, undefined, thread.parentThreadId === null)) {
                     if (fallback) recoveredUpdates.push(update);
                     else await session.replayUpdate(update, replayedEntities);
                 }
@@ -4313,7 +4283,7 @@ export class CodexAcpServer {
 
     private async createHistoryUpdates(
         item: ThreadItem,
-        sessionState: Pick<SessionState, "clientCapabilities" | "cwd">,
+        sessionState: Pick<SessionState, "clientCapabilities" | "cwd"> & Partial<Pick<SessionState, "sessionId" | "mcpApps">>,
         turnId: string | undefined = this.historyTurnIds.get(item),
         allowMcpApps = true,
     ): Promise<UpdateSessionEvent[]> {
@@ -4342,11 +4312,14 @@ export class CodexAcpServer {
                 return [renderer.render(FileChangeReporter.started(item, renderer.capabilities.diffPatchFormat))];
             case "commandExecution":
                 return CommandReporter.history(item).map(facts => renderer.render(facts));
-            case "mcpToolCall":
-                return [renderer.render(McpToolReporter.started(
-                    item,
-                    allowMcpApps && clientSupportsMcpApps(this.clientCapabilities) ? readMcpAppMeta(item) : null,
-                ))];
+            case "mcpToolCall": {
+                const mcpApp = allowMcpApps && sessionState.clientCapabilities.mcpApps
+                    ? (sessionState.mcpApps && sessionState.sessionId
+                        ? sessionState.mcpApps.track(sessionState.sessionId, item)
+                        : readMcpAppMeta(item))
+                    : null;
+                return [renderer.render(McpToolReporter.started(item, mcpApp))];
+            }
             case "dynamicToolCall":
                 return [renderer.render(DynamicToolReporter.started(item))];
             case "collabAgentToolCall":

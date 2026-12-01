@@ -1080,8 +1080,8 @@ export class CodexEventHandler {
             case "mcpToolCall":
                 return this.renderer.render(McpToolReporter.started(
                     event.item,
-                    event.threadId === this.sessionState.sessionId
-                        ? this.sessionState.mcpApps?.track(event.threadId, event.item) ?? null
+                    this.sessionState.clientCapabilities.mcpApps && event.threadId === this.sessionState.sessionId
+                        ? this.sessionState.mcpApps.track(event.threadId, event.item)
                         : null,
                 ));
             case "dynamicToolCall":
@@ -1127,8 +1127,8 @@ export class CodexEventHandler {
             case "dynamicToolCall":
                 return this.renderer.render(DynamicToolReporter.completed(event.item));
             case "mcpToolCall":
-                if (event.threadId === this.sessionState.sessionId) {
-                    this.sessionState.mcpApps?.track(event.threadId, event.item);
+                if (this.sessionState.clientCapabilities.mcpApps && event.threadId === this.sessionState.sessionId) {
+                    this.sessionState.mcpApps.track(event.threadId, event.item);
                 }
                 return this.renderer.render(McpToolReporter.completed(event.item));
             case "commandExecution":

@@ -1,3 +1,4 @@
+import {withLodyMetadata} from "../AcpExtensions";
 import {createContextCompactionMeta} from "../ContextCompactionMeta";
 import type * as acp from "@agentclientprotocol/sdk/unstable";
 import type {UpdateSessionEvent} from "../ACPSessionConnection";
@@ -44,11 +45,11 @@ export class AcpToolCallRenderer {
         if (facts.contextCompaction !== undefined) {
             Object.assign(meta, createContextCompactionMeta(facts.contextCompaction));
         }
-        if (facts.lodyToolName !== undefined) {
-            meta["lody"] = {...(meta["lody"] as Record<string, unknown> | undefined), toolName: facts.lodyToolName};
-        }
-        if (facts.mcpApp !== undefined) {
-            meta["lody"] = {...(meta["lody"] as Record<string, unknown> | undefined), mcpApp: facts.mcpApp};
+        if (facts.lodyToolName !== undefined || facts.mcpApp !== undefined) {
+            Object.assign(meta, withLodyMetadata(meta, {
+                ...(facts.lodyToolName === undefined ? {} : {toolName: facts.lodyToolName}),
+                ...(facts.mcpApp === undefined ? {} : {mcpApp: facts.mcpApp}),
+            }));
         }
         // A `tool_call` requires a title.
         if (facts.report === "start" && rendered["title"] === undefined) rendered["title"] = "";

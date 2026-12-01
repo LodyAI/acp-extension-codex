@@ -1,5 +1,6 @@
 import {supportsLodyPromptSuggestions} from "acp-extension-core";
 import type * as acp from "@agentclientprotocol/sdk/unstable";
+import {recordOrNull} from "../permissions/json";
 import {
     AIR_DIFF_PATCH_KEY,
     AIR_PLAN_CONTENT_DELTA_KEY,
@@ -29,6 +30,7 @@ export type AirCapabilities = {
 
 type ClientCapabilityValues = {
     readonly promptSuggestions: boolean;
+    readonly mcpApps: boolean;
     readonly airClient: boolean;
     readonly airToolCallContract: boolean;
     readonly terminalOutput: boolean;
@@ -48,8 +50,11 @@ type ClientCapabilityValues = {
  */
 export class ClientCapabilities {
     readonly promptSuggestions: boolean;
+    /** The client declared `_meta.lody.mcpApps: {version: 1}` and hosts MCP Apps views. */
+    readonly mcpApps: boolean;
     static readonly DEFAULT = new ClientCapabilities({
         promptSuggestions: false,
+        mcpApps: false,
         airClient: false,
         airToolCallContract: false,
         terminalOutput: false,
@@ -77,6 +82,7 @@ export class ClientCapabilities {
 
     private constructor(values: ClientCapabilityValues) {
         this.promptSuggestions = values.promptSuggestions;
+        this.mcpApps = values.mcpApps;
         this.airClient = values.airClient;
         this.airToolCallContract = values.airToolCallContract;
         this.terminalOutput = values.terminalOutput;
@@ -92,6 +98,7 @@ export class ClientCapabilities {
         const diffPatch = clientSupportsAirCapability(capabilities, AIR_DIFF_PATCH_KEY);
         return new ClientCapabilities({
             promptSuggestions: supportsLodyPromptSuggestions(capabilities),
+            mcpApps: supportsLodyMcpApps(capabilities),
             airClient,
             airToolCallContract: airClient,
             terminalOutput: capabilities?._meta?.["terminal_output"] === true,
@@ -118,6 +125,7 @@ export class ClientCapabilities {
     static fromV2(capabilities: acp.ClientCapabilities | null | undefined): ClientCapabilities {
         return new ClientCapabilities({
             promptSuggestions: supportsLodyPromptSuggestions(capabilities),
+            mcpApps: supportsLodyMcpApps(capabilities),
             airClient: isAirClient(capabilities),
             airToolCallContract: false,
             terminalOutput: true,
@@ -143,4 +151,9 @@ export class ClientCapabilities {
         if (this.terminalOutput) return terminal ? "terminal_output" : null;
         return this.airToolCallContract ? null : "terminal_output_delta";
     }
+}
+
+function supportsLodyMcpApps(capabilities: acp.ClientCapabilities | null | undefined): boolean {
+    const lody = recordOrNull(recordOrNull(capabilities?._meta)?.["lody"]);
+    return recordOrNull(lody?.["mcpApps"])?.["version"] === 1;
 }

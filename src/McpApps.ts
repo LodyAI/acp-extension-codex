@@ -1,24 +1,45 @@
 import {RequestError} from "@agentclientprotocol/sdk/unstable";
-import {
-    LODY_EXTENSION_METHODS,
-    type LodyMcpAppLoadResponse,
-    type LodyMcpAppResourceReadResponse,
-    type LodyMcpAppToolCallMeta,
-    type LodyMcpAppToolCallResponse,
-    type LodyMcpCallToolResult,
-    type LodyMcpResourceContents,
+import type {
+    LodyMcpAppLoadRequest,
+    LodyMcpAppLoadResponse,
+    LodyMcpAppResourceReadRequest,
+    LodyMcpAppResourceReadResponse,
+    LodyMcpAppToolCallMeta,
+    LodyMcpAppToolCallRequest,
+    LodyMcpAppToolCallResponse,
+    LodyMcpCallToolResult,
+    LodyMcpResourceContents,
 } from "acp-extension-core";
 import {ResponseError} from "vscode-jsonrpc/node";
+import {z} from "zod";
 import type {CodexAppServerClient} from "./CodexAppServerClient";
+import type {SessionState} from "./CodexAcpServer";
+import type {ResourceContent} from "./app-server/ResourceContent";
 import type {Tool} from "./app-server/Tool";
-import type {JsonValue} from "./app-server/serde_json/JsonValue";
 import type {McpToolCallResult, McpToolCallStatus, ThreadItem} from "./app-server/v2";
+import {listMcpServerStatus} from "./mcp/McpServerStatusList";
+import {isRecord, normalizeJsonObject, recordOrNull} from "./permissions/json";
 
 const CODEX_APPS_SERVER = "codex_apps";
 
-export const MCP_APP_LOAD_METHOD = LODY_EXTENSION_METHODS.mcpAppsLoad;
-export const MCP_APP_RESOURCE_READ_METHOD = LODY_EXTENSION_METHODS.mcpAppsResourceRead;
-export const MCP_APP_TOOL_CALL_METHOD = LODY_EXTENSION_METHODS.mcpAppsToolCall;
+const mcpAppBaseParamsParser = z.object({
+    sessionId: z.string().min(1),
+    toolCallId: z.string().min(1),
+}).passthrough();
+
+export const mcpAppLoadParamsParser = mcpAppBaseParamsParser;
+
+export const mcpAppResourceReadParamsParser = mcpAppBaseParamsParser.extend({
+    uri: z.string().min(1),
+});
+
+export const mcpAppToolCallParamsParser = mcpAppBaseParamsParser.extend({
+    name: z.string().min(1),
+    arguments: z.record(z.string(), z.unknown()).nullish(),
+}).transform((params): LodyMcpAppToolCallRequest => {
+    const {arguments: args, ...rest} = params;
+    return args == null ? rest : {...rest, arguments: args};
+});
 
 /**
  * App-server `initialize` extensions for hosts that render MCP Apps. Codex forwards
@@ -29,10 +50,13 @@ export const MCP_APPS_APP_SERVER_EXTENSIONS = {
 };
 
 type McpToolCallItem = Extract<ThreadItem, {type: "mcpToolCall"}>;
-type AppServer = Pick<
+
+export type McpAppServer = Pick<
     CodexAppServerClient,
     "threadReadWithHistory" | "listMcpServerStatus" | "mcpResourceRead" | "mcpServerToolCall"
->;
+> & {
+    mcpStartup: {version(): number};
+};
 
 type McpAppCall = {
     threadId: string;
@@ -44,9 +68,21 @@ type McpAppCall = {
     status: McpToolCallStatus;
 };
 
-export function clientSupportsMcpApps(capabilities: unknown): boolean {
-    const lody = field(field(capabilities, "_meta"), "lody");
-    return field(field(lody, "mcpApps"), "version") === 1;
+type CachedServerTools = {
+    appServer: McpAppServer;
+    startupVersion: number;
+    tools: Tool[];
+};
+
+/** What `McpAppsService` needs from `CodexAcpServer`. */
+export interface McpAppsHost {
+    isNegotiated(): boolean;
+    isSubagent(sessionId: string): boolean;
+    session(sessionId: string): SessionState | undefined;
+    waitForProviderUpdate(): Promise<void>;
+    ensureSessionReady(sessionState: SessionState): Promise<void> | undefined;
+    appServer(): CodexAppServerClient;
+    runWithProcessCheck<T>(operation: () => Promise<T>): Promise<T>;
 }
 
 export function readMcpAppMeta(item: McpToolCallItem): LodyMcpAppToolCallMeta | null {
@@ -63,13 +99,14 @@ export function readMcpAppMeta(item: McpToolCallItem): LodyMcpAppToolCallMeta | 
 }
 
 /**
- * Per-session record of tool calls that opened an MCP App, keyed by ACP `toolCallId`
- * (which is the Codex item id). App requests are always pinned to the originating
- * call's thread and server.
+ * Per-session record of root-thread tool calls that opened an MCP App, keyed by ACP
+ * `toolCallId` (the Codex item id). App requests are pinned to the originating call's
+ * thread, server, and connector, and tool authorization invalidates on app-server
+ * restarts or MCP reloads.
  */
 export class McpAppCalls {
     private readonly calls = new Map<string, McpAppCall>();
-    private readonly tools = new Map<string, Tool[]>();
+    private readonly tools = new Map<string, CachedServerTools>();
 
     /** Records an app-bearing item and returns the metadata to attach to its tool call. */
     track(threadId: string, item: McpToolCallItem): LodyMcpAppToolCallMeta | null {
@@ -87,31 +124,31 @@ export class McpAppCalls {
         return app;
     }
 
-    async load(appServer: AppServer, sessionId: string, toolCallId: string): Promise<LodyMcpAppLoadResponse> {
+    async load(appServer: McpAppServer, sessionId: string, toolCallId: string): Promise<LodyMcpAppLoadResponse> {
         const call = await this.require(appServer, sessionId, toolCallId);
         const toolInput = isRecord(call.arguments) ? call.arguments : {};
         return {app: call.app, toolInput, toolResult: toCallToolResult(call.result, call.status)};
     }
 
     async readResource(
-        appServer: AppServer,
+        appServer: McpAppServer,
         sessionId: string,
         toolCallId: string,
         uri: string,
     ): Promise<LodyMcpAppResourceReadResponse> {
         const call = await this.require(appServer, sessionId, toolCallId);
-        const response = await forwardErrors(() => appServer.mcpResourceRead({
+        const response = await appServer.mcpResourceRead({
             threadId: call.threadId,
             originCallId: call.itemId,
             server: call.app.server,
             uri,
             connectorId: call.connectorId,
-        }));
-        return {contents: response.contents as LodyMcpResourceContents[]};
+        });
+        return {contents: response.contents.map(toResourceContent)};
     }
 
     async callTool(
-        appServer: AppServer,
+        appServer: McpAppServer,
         sessionId: string,
         toolCallId: string,
         name: string,
@@ -119,27 +156,27 @@ export class McpAppCalls {
     ): Promise<LodyMcpAppToolCallResponse> {
         const call = await this.require(appServer, sessionId, toolCallId);
         const server = call.app.server;
-        const tool = await this.findTool(appServer, call.threadId, server, appToolNames(server, call.app.tool, name));
-        const visibility = field(field(tool?._meta, "ui"), "visibility");
+        const tool = await this.findTool(appServer, call.threadId, server, resolveAppToolName(server, call.app.tool, name));
+        const visibility = recordOrNull(recordOrNull(tool?._meta)?.["ui"])?.["visibility"];
         if (tool === undefined || (Array.isArray(visibility) && !visibility.includes("app"))) {
             throw RequestError.invalidParams(undefined, `Tool ${name} on ${server} is not callable from its MCP App`);
         }
-        const response = await forwardErrors(() => appServer.mcpServerToolCall({
+        const response = await appServer.mcpServerToolCall({
             threadId: call.threadId,
             server,
             tool: tool.name,
-            ...(args !== undefined ? {arguments: args as JsonValue} : {}),
-        }));
+            ...(args !== undefined ? {arguments: normalizeJsonObject(args)} : {}),
+        });
         const result: LodyMcpAppToolCallResponse = withOptionalFields({content: response.content}, response);
         if (typeof response.isError === "boolean") result.isError = response.isError;
         return result;
     }
 
-    private async require(appServer: AppServer, sessionId: string, toolCallId: string): Promise<McpAppCall> {
+    private async require(appServer: McpAppServer, sessionId: string, toolCallId: string): Promise<McpAppCall> {
         const known = this.calls.get(toolCallId);
         if (known) return known;
-        // Calls from before an adapter restart or a history-only replay are not in memory.
-        const {thread} = await forwardErrors(() => appServer.threadReadWithHistory(sessionId));
+        // Calls from before an adapter restart are recovered once from thread history.
+        const {thread} = await appServer.threadReadWithHistory(sessionId);
         for (const item of thread.turns.flatMap(turn => turn.items)) {
             if (item.type === "mcpToolCall") this.track(thread.id, item);
         }
@@ -151,37 +188,77 @@ export class McpAppCalls {
     }
 
     /**
-     * Returns the server's tool matching the first of `names` it lists. A cache miss
-     * re-lists the server once, so tools added after the first lookup are found.
+     * Returns the server's tool matching `toolName`. Cached entries stay valid only for
+     * the same app-server instance and MCP startup version; a miss re-lists once so tools
+     * added after the first lookup are found.
      */
     private async findTool(
-        appServer: AppServer,
+        appServer: McpAppServer,
         threadId: string,
         server: string,
-        names: string[],
+        toolName: string,
     ): Promise<Tool | undefined> {
-        const match = (tools: Tool[] | undefined) =>
-            names.map(name => tools?.find(tool => tool.name === name)).find(tool => tool !== undefined);
-        const cached = match(this.tools.get(server));
-        if (cached) return cached;
-        const tools = await this.listServerTools(appServer, threadId, server);
-        this.tools.set(server, tools);
-        return match(tools);
+        const startupVersion = appServer.mcpStartup.version();
+        const cached = this.tools.get(server);
+        if (cached && cached.appServer === appServer && cached.startupVersion === startupVersion) {
+            const hit = cached.tools.find(tool => tool.name === toolName);
+            if (hit) return hit;
+        }
+        const servers = await listMcpServerStatus(appServer, {threadId, serverName: server});
+        const status = servers.find(entry => entry.name === server);
+        const tools = status ? Object.values(status.tools).filter((tool): tool is Tool => tool !== undefined) : [];
+        this.tools.set(server, {appServer, startupVersion, tools});
+        return tools.find(tool => tool.name === toolName);
+    }
+}
+
+/**
+ * Owns capability gating, subagent rejection, session recovery, and app-server error
+ * forwarding for `_lody/mcp_apps/*`.
+ */
+export class McpAppsService {
+    constructor(private readonly host: McpAppsHost) {}
+
+    load(params: LodyMcpAppLoadRequest): Promise<LodyMcpAppLoadResponse> {
+        return this.run(params.sessionId, (calls, appServer) =>
+            calls.load(appServer, params.sessionId, params.toolCallId));
     }
 
-    private async listServerTools(appServer: AppServer, threadId: string, server: string): Promise<Tool[]> {
-        let cursor: string | null = null;
-        do {
-            const page = await forwardErrors(() => appServer.listMcpServerStatus({
-                threadId,
-                cursor,
-                detail: "toolsAndAuthOnly",
-            }));
-            const status = page.data.find(entry => entry.name === server);
-            if (status) return Object.values(status.tools).filter((tool): tool is Tool => tool !== undefined);
-            cursor = page.nextCursor;
-        } while (cursor !== null);
-        return [];
+    readResource(params: LodyMcpAppResourceReadRequest): Promise<LodyMcpAppResourceReadResponse> {
+        return this.run(params.sessionId, (calls, appServer) =>
+            calls.readResource(appServer, params.sessionId, params.toolCallId, params.uri));
+    }
+
+    callTool(params: LodyMcpAppToolCallRequest): Promise<LodyMcpAppToolCallResponse> {
+        return this.run(params.sessionId, (calls, appServer) =>
+            calls.callTool(appServer, params.sessionId, params.toolCallId, params.name, params.arguments));
+    }
+
+    private async run<T>(
+        sessionId: string,
+        operation: (calls: McpAppCalls, appServer: CodexAppServerClient) => Promise<T>,
+    ): Promise<T> {
+        await this.host.waitForProviderUpdate();
+        if (!this.host.isNegotiated()) {
+            throw RequestError.invalidRequest(undefined, "MCP Apps were not negotiated for this client");
+        }
+        if (this.host.isSubagent(sessionId)) {
+            throw RequestError.invalidRequest(undefined, "MCP Apps are not supported for subagent sessions");
+        }
+        const sessionState = this.host.session(sessionId);
+        if (!sessionState) {
+            throw RequestError.invalidParams(undefined, `Unknown session: ${sessionId}`);
+        }
+        const sessionReady = this.host.ensureSessionReady(sessionState);
+        if (sessionReady) await sessionReady;
+        try {
+            return await this.host.runWithProcessCheck(() => operation(sessionState.mcpApps, this.host.appServer()));
+        } catch (error) {
+            // Translate live app-server JSON-RPC failures after runWithProcessCheck so
+            // AppServerRecovery.mapError still sees raw vscode-jsonrpc connection-loss errors.
+            if (error instanceof ResponseError) throw new RequestError(error.code, error.message, error.data);
+            throw error;
+        }
     }
 }
 
@@ -190,17 +267,27 @@ export class McpAppCalls {
  * their tools as `<connector>.<tool>`, while the app's HTML calls the bare name its
  * own MCP server uses. An app may reach only its own connector's tools there.
  */
-function appToolNames(server: string, originatingTool: string, name: string): string[] {
+function resolveAppToolName(server: string, originatingTool: string, name: string): string {
     const separator = originatingTool.lastIndexOf(".");
-    if (server !== CODEX_APPS_SERVER || separator <= 0) return [name];
+    if (server !== CODEX_APPS_SERVER || separator <= 0) return name;
     const namespace = originatingTool.slice(0, separator + 1);
-    return [name.startsWith(namespace) ? name : `${namespace}${name}`];
+    return name.startsWith(namespace) ? name : `${namespace}${name}`;
 }
 
 function toCallToolResult(result: McpToolCallResult | null, status: McpToolCallStatus): LodyMcpCallToolResult | null {
     if (result === null) return null;
     const converted = withOptionalFields({content: result.content}, result);
     if (status === "failed") converted.isError = true;
+    return converted;
+}
+
+function toResourceContent(item: ResourceContent): LodyMcpResourceContents {
+    const converted: LodyMcpResourceContents = {
+        uri: item.uri,
+        ...("text" in item ? {text: item.text} : {blob: item.blob}),
+    };
+    if (typeof item.mimeType === "string") converted.mimeType = item.mimeType;
+    if (isRecord(item._meta)) converted._meta = item._meta;
     return converted;
 }
 
@@ -215,22 +302,4 @@ function withOptionalFields(
     if (isRecord(source.structuredContent)) target.structuredContent = source.structuredContent;
     if (isRecord(source._meta)) target._meta = source._meta;
     return target;
-}
-
-/** App-server JSON-RPC failures keep their code and data; the SDK would flatten raw errors. */
-async function forwardErrors<T>(operation: () => Promise<T>): Promise<T> {
-    try {
-        return await operation();
-    } catch (error) {
-        if (error instanceof ResponseError) throw new RequestError(error.code, error.message, error.data);
-        throw error;
-    }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function field(value: unknown, key: string): unknown {
-    return isRecord(value) ? value[key] : undefined;
 }

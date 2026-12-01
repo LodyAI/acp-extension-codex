@@ -89,6 +89,13 @@ export const CODEX_LODY_CAPABILITIES = {
     worktreeProject: {version: 1},
     mcpApps: {version: 1},
 } as const satisfies LodyExtensionCapabilities;
+
+/** Lody capabilities advertised on ACP v2 (standard v2 covers most v1 extensions). */
+export const CODEX_LODY_V2_CAPABILITIES = {
+    promptSuggestions: CODEX_LODY_CAPABILITIES.promptSuggestions,
+    sessionArchive: CODEX_LODY_CAPABILITIES.sessionArchive,
+    mcpApps: CODEX_LODY_CAPABILITIES.mcpApps,
+} as const satisfies LodyExtensionCapabilities;
 export function getLodyForkTurnId(meta: unknown): string | null {
     if (typeof meta !== "object" || meta === null) return null;
     const lody = (meta as Record<string, unknown>)["lody"];
