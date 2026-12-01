@@ -26,6 +26,11 @@ import {
     sessionListSubscriptionParamsParser,
     sessionRenameParamsParser,
 } from "./SessionIndex";
+import {
+    mcpAppLoadParamsParser,
+    mcpAppResourceReadParamsParser,
+    mcpAppToolCallParamsParser,
+} from "./McpApps";
 
 const emptyExtensionParamsParser = z.preprocess(
     (params) => params ?? {},
@@ -231,7 +236,10 @@ function createRouter(
         .onRequest(SESSION_ARCHIVE_METHOD, sessionArchiveParamsParser, (ctx) => getAgent(ctx.params).sessionIndex.setArchived(ctx.params, true))
         .onRequest(SESSION_UNARCHIVE_METHOD, sessionArchiveParamsParser, (ctx) => getAgent(ctx.params).sessionIndex.setArchived(ctx.params, false))
         .onRequest(SESSION_LIST_SUBSCRIBE_METHOD, sessionListSubscriptionParamsParser, (ctx) => getAgent().sessionIndex.subscribeList(ctx.params))
-        .onRequest(SESSION_LIST_UNSUBSCRIBE_METHOD, sessionListSubscriptionParamsParser, (ctx) => getAgent().sessionIndex.unsubscribeList(ctx.params));
+        .onRequest(SESSION_LIST_UNSUBSCRIBE_METHOD, sessionListSubscriptionParamsParser, (ctx) => getAgent().sessionIndex.unsubscribeList(ctx.params))
+        .onRequest(LODY_EXTENSION_METHODS.mcpAppsLoad, mcpAppLoadParamsParser, (ctx) => getAgent().mcpApps.load(ctx.params))
+        .onRequest(LODY_EXTENSION_METHODS.mcpAppsResourceRead, mcpAppResourceReadParamsParser, (ctx) => getAgent().mcpApps.readResource(ctx.params))
+        .onRequest(LODY_EXTENSION_METHODS.mcpAppsToolCall, mcpAppToolCallParamsParser, (ctx) => getAgent().mcpApps.callTool(ctx.params));
 
     const v2Agent = acpV2.agent({name: packageJson.name})
         .onConnect((connection) => attachAgent(createAgent(new AcpV2Connection(connection.client)), connection.signal))
@@ -266,7 +274,10 @@ function createRouter(
         .onRequest(SESSION_UNARCHIVE_METHOD, sessionArchiveParamsParser, (ctx) => getAgent(ctx.params).sessionIndex.setArchived(ctx.params, false))
         .onRequest(SESSION_BATCH_GET_METHOD, sessionBatchGetParamsParser, (ctx) => getAgent().sessionIndex.batchGet(ctx.params))
         .onRequest(SESSION_LIST_SUBSCRIBE_METHOD, sessionListSubscriptionParamsParser, (ctx) => getAgent().sessionIndex.subscribeList(ctx.params))
-        .onRequest(SESSION_LIST_UNSUBSCRIBE_METHOD, sessionListSubscriptionParamsParser, (ctx) => getAgent().sessionIndex.unsubscribeList(ctx.params));
+        .onRequest(SESSION_LIST_UNSUBSCRIBE_METHOD, sessionListSubscriptionParamsParser, (ctx) => getAgent().sessionIndex.unsubscribeList(ctx.params))
+        .onRequest(LODY_EXTENSION_METHODS.mcpAppsLoad, mcpAppLoadParamsParser, (ctx) => getAgent().mcpApps.load(ctx.params))
+        .onRequest(LODY_EXTENSION_METHODS.mcpAppsResourceRead, mcpAppResourceReadParamsParser, (ctx) => getAgent().mcpApps.readResource(ctx.params))
+        .onRequest(LODY_EXTENSION_METHODS.mcpAppsToolCall, mcpAppToolCallParamsParser, (ctx) => getAgent().mcpApps.callTool(ctx.params));
 
     return acpV2.agentProtocolRouter().withV1(v1Agent).withV2(v2Agent);
 }

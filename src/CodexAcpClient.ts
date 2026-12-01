@@ -69,6 +69,7 @@ import type {
 import packageJson from "../package.json";
 import type {AuthenticationStatusResponse} from "./AcpExtensions";
 import {createCodexCollaborationMode} from "./CollaborationModeConfig";
+import {MCP_APPS_APP_SERVER_EXTENSIONS} from "./McpApps";
 import type {ModeKind} from "./app-server/ModeKind";
 import {arePathBasenamesEqual, arePathsEqual, isAbsolutePathLike, isAbsoluteProtocolPath} from "./PathUtils";
 import {CodexSubagentSubscriptions} from "./subagents/CodexSubagentSubscriptions";
@@ -219,13 +220,15 @@ export class CodexAcpClient {
         name: `${packageJson.name}`, title: "Codex ACP", version: `${packageJson.version}`
     };
 
-    async initialize(request: Pick<acp.InitializeRequest, "clientInfo">): Promise<void> {
+    async initialize(request: {clientInfo?: acp.Implementation | null; mcpApps?: boolean}): Promise<void> {
         // ACP can repeat initialize, but a Codex app-server connection handshakes only once.
         if (this.isInitialized) return;
         const response = await this.codexClient.initialize({
             capabilities: {
                 experimentalApi: true,
                 requestAttestation: false,
+                // ACP initialize precedes this, so only hosts that render apps opt servers in.
+                ...(request.mcpApps ? {extensions: MCP_APPS_APP_SERVER_EXTENSIONS} : {}),
             },
             clientInfo: {
                 name: request.clientInfo?.name ?? this.defaultClientInfo.name,

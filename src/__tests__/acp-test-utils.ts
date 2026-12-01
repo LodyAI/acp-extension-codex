@@ -22,6 +22,7 @@ import type {AccountUpdatedNotification} from "../app-server/v2";
 import {CodexBackgroundTerminalTasks} from "../async-tasks/CodexBackgroundTerminalTasks";
 import {CodexSessionCompactions} from "../CodexSessionCompactions";
 import {CodexSessionToolCalls} from "../CodexSessionToolCalls";
+import {McpAppCalls} from "../McpApps";
 import {AUTH_STATUS_UPDATE_METHOD} from "../AuthStatusMeta";
 import {ClientCapabilities} from "../tool-calls/ClientCapabilities";
 
@@ -480,6 +481,7 @@ export function createTestSessionState(overrides?: Partial<SessionState>): Sessi
         compactions: new CodexSessionCompactions(),
         toolCallReports: new ToolCallReports(),
         openToolCalls: new CodexSessionToolCalls(),
+        mcpApps: new McpAppCalls(),
         subagents: new CodexSubagentEventRouter(
             sessionId,
             false,
