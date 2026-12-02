@@ -6,7 +6,7 @@ import {getCodexAuthMethods} from "../../CodexAuthMethod";
 import {CodexAcpClient} from "../../CodexAcpClient";
 import {CodexAppServerClient} from "../../CodexAppServerClient";
 import packageJson from "../../../package.json";
-import {CODEX_LODY_CAPABILITIES} from "../../AcpExtensions";
+import {CODEX_LODY_CAPABILITIES, CODEX_LODY_V2_CAPABILITIES} from "../../AcpExtensions";
 import {GOAL_CONTROL_METHOD} from "../../GoalExtension";
 
 describe('CodexACPAgent - initialize', () => {
@@ -84,9 +84,9 @@ describe('CodexACPAgent - initialize', () => {
         });
     });
 
-    it('advertises prompt suggestions to v2 clients', async () => {
+    it('advertises non-v2 Lody extensions to v2 clients', async () => {
         const result = await agent.initializeV2({protocolVersion: 2, info: {name: "test", version: "1"}});
-        expect(result.capabilities?._meta?.["lody"]).toMatchObject({promptSuggestions: {version: 1}});
+        expect(result.capabilities?._meta?.["lody"]).toEqual(CODEX_LODY_V2_CAPABILITIES);
     });
 
     it.each([1, 2] as const)("omits the options capability for JetBrains 2026.1 on v%s", async version => {

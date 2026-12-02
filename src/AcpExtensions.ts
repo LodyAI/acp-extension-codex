@@ -111,10 +111,18 @@ export const CODEX_LODY_CAPABILITIES = {
     mcpApps: {version: 1},
 } as const satisfies LodyExtensionCapabilities;
 
-/** Lody capabilities advertised on ACP v2 (standard v2 covers most v1 extensions). */
+/**
+ * Lody capabilities advertised on ACP v2: retain every Lody extension not covered by standard v2
+ * (or still needed as a v2-compatible fallback such as turn-addressed fork and native archive).
+ */
 export const CODEX_LODY_V2_CAPABILITIES = {
     promptSuggestions: CODEX_LODY_CAPABILITIES.promptSuggestions,
+    usage: CODEX_LODY_CAPABILITIES.usage,
+    rateLimits: CODEX_LODY_CAPABILITIES.rateLimits,
+    forkAtTurn: CODEX_LODY_CAPABILITIES.forkAtTurn,
+    goal: CODEX_LODY_CAPABILITIES.goal,
     sessionArchive: CODEX_LODY_CAPABILITIES.sessionArchive,
+    worktreeProject: CODEX_LODY_CAPABILITIES.worktreeProject,
     mcpApps: CODEX_LODY_CAPABILITIES.mcpApps,
 } as const satisfies LodyExtensionCapabilities;
 export function getLodyForkTurnId(meta: unknown): string | null {
