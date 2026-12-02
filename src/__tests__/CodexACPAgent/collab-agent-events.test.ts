@@ -5,7 +5,7 @@ import type { SessionState } from "../../CodexAcpServer";
 import { AgentMode } from "../../AgentMode";
 import {ACPSessionConnection} from "../../ACPSessionConnection";
 import {CodexSubagentEventRouter} from "../../subagents/CodexSubagentEventRouter";
-import {CodexEventHandler} from "../../CodexEventHandler";
+import {CodexEventHandler, SessionFailureIds} from "../../CodexEventHandler";
 import type {AcpClientConnection} from "../../ACPSessionConnection";
 import {isLodySubagentEvent, type LodySubagentEvent} from "acp-extension-core";
 
@@ -22,7 +22,7 @@ describe("normalized Lody subagent events", () => {
         const router = new CodexSubagentEventRouter("root", true, new ACPSessionConnection(connection, "root"), true);
         const state = createTestSessionState({sessionId: "root", currentModelId: "model", agentMode: AgentMode.DEFAULT_AGENT_MODE});
         state.subagents = router;
-        const handler = new CodexEventHandler(connection, state, false, "test-epoch", router);
+        const handler = new CodexEventHandler(connection, state, false, new SessionFailureIds("test-epoch"), router);
         const events = () => sent.map(x => x.params).filter(isLodySubagentEvent);
         return {sent, connection, router, handler, events};
     }
@@ -327,7 +327,7 @@ describe("CodexEventHandler - collab agent tool call events", () => {
             params: {threadId: "thread-paris", requestId: 7},
         });
         await mockFixture.getCodexAcpClient().waitForSessionNotifications(sessionId);
-        expect(mockFixture.getAcpConnectionEvents([])).toContainEqual(expect.objectContaining({
+        expect(mockFixture.getAcpConnectionEvents([])).not.toContainEqual(expect.objectContaining({
             method: "completeElicitation",
             args: [{elicitationId: "legacy-child-url"}],
         }));

@@ -29,6 +29,17 @@ import {
     type AsyncTaskStopExtRequest,
 } from "./async-tasks/AsyncTaskExtension";
 
+import {SESSION_REWIND_METHOD, type SessionRewindRequest} from "./SessionRewind";
+import {
+    SESSION_READ_METHOD,
+    SESSION_READ_META_KEY,
+    SESSION_ALREADY_OPEN_REASON,
+    sessionReadCapability,
+    type SessionReadCapability,
+    type SessionReadRequest,
+    type SessionReadResponse,
+} from "./SessionRead";
+
 export {
     AUTH_STATUS_META_KEY,
     AUTH_STATUS_UPDATE_METHOD,
@@ -52,6 +63,16 @@ export {
     type GoalSnapshot,
     type GoalStatus,
 } from "./GoalExtension";
+
+export {
+    SESSION_ALREADY_OPEN_REASON,
+    SESSION_READ_META_KEY,
+    SESSION_READ_METHOD,
+    sessionReadCapability,
+    type SessionReadCapability,
+    type SessionReadRequest,
+    type SessionReadResponse,
+};
 
 export const LEGACY_SET_SESSION_MODEL_METHOD = "session/set_model";
 export const ACP_EXT_SESSION_USAGE_UPDATE_METHOD = LODY_EXTENSION_METHODS.sessionUsageUpdate;
@@ -158,8 +179,10 @@ export type ExtMethodRequest =
     | AuthenticationLogoutRequest
     | LegacySetSessionModelExtRequest
     | SessionSteeringExtRequest
+    | SessionReadExtRequest
     | GoalControlExtRequest
     | AsyncTaskStopExtRequest
+    | SessionRewindExtRequest
 
 export function isExtMethodRequest(request: { method: string, params: Record<string, unknown> }): request is ExtMethodRequest {
     return request.method === "authentication/status"
@@ -167,7 +190,9 @@ export function isExtMethodRequest(request: { method: string, params: Record<str
         || request.method === LEGACY_SET_SESSION_MODEL_METHOD
         || request.method === GOAL_CONTROL_METHOD
         || request.method === SESSION_STEERING_METHOD
-        || request.method === ASYNC_TASK_STOP_METHOD;
+        || request.method === SESSION_READ_METHOD
+        || request.method === ASYNC_TASK_STOP_METHOD
+        || request.method === SESSION_REWIND_METHOD;
 }
 
 /**
@@ -190,6 +215,11 @@ export type LegacySetSessionModelExtRequest = {
 export type GoalControlExtRequest = {
     method: typeof GOAL_CONTROL_METHOD;
     params: GoalControlRequest;
+}
+
+export type SessionRewindExtRequest = {
+    method: typeof SESSION_REWIND_METHOD;
+    params: SessionRewindRequest;
 }
 
 export async function legacySetSessionModel(
@@ -228,4 +258,16 @@ export function publishLodySessionMetadata(
         return session.patchSessionMetadata(current => withLodyMetadata(current, metadata), fields);
     }
     return session.update({...fields, sessionUpdate: "session_info_update", _meta: {lody: metadata}});
+}
+
+export type SessionReadExtRequest = {
+    method: typeof SESSION_READ_METHOD;
+    params: SessionReadRequest;
+}
+
+export async function readSessionWithFallback(
+    connection: Pick<ClientContext, "request">,
+    params: SessionReadRequest,
+): Promise<SessionReadResponse> {
+    return await connection.request<SessionReadResponse, SessionReadRequest>(SESSION_READ_METHOD, params);
 }

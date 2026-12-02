@@ -7,6 +7,7 @@ import {CodexAcpClient} from "../../CodexAcpClient";
 import {CodexAppServerClient} from "../../CodexAppServerClient";
 import packageJson from "../../../package.json";
 import {CODEX_LODY_CAPABILITIES} from "../../AcpExtensions";
+import {GOAL_CONTROL_METHOD} from "../../GoalExtension";
 
 describe('CodexACPAgent - initialize', () => {
     let agent: CodexAcpServer;
@@ -42,6 +43,7 @@ describe('CodexACPAgent - initialize', () => {
             agentCapabilities: {
                 auth: {
                     logout: {},
+                    status: {},
                 },
                 providers: {},
                 loadSession: true,
@@ -50,6 +52,7 @@ describe('CodexACPAgent - initialize', () => {
                     image: true
                 },
                 sessionCapabilities: {
+                    options: {},
                     resume: {},
                     fork: {},
                     list: {},
@@ -57,7 +60,6 @@ describe('CodexACPAgent - initialize', () => {
                     delete: {},
                     title: {},
                     additionalDirectories: {},
-                    subagents: {},
                     systemPrompt: {},
                 },
                 mcpCapabilities: {
@@ -71,13 +73,62 @@ describe('CodexACPAgent - initialize', () => {
                 },
             },
             authMethods: getCodexAuthMethods(),
-            _meta: {steering: {supported: true}},
+            _meta: {
+                steering: {
+                    supported: true,
+                },
+                sessionRead: {
+                    supported: true,
+                },
+            },
         });
     });
 
     it('advertises prompt suggestions to v2 clients', async () => {
         const result = await agent.initializeV2({protocolVersion: 2, info: {name: "test", version: "1"}});
         expect(result.capabilities?._meta?.["lody"]).toMatchObject({promptSuggestions: {version: 1}});
+    });
+
+    it.each([1, 2] as const)("omits the options capability for JetBrains 2026.1 on v%s", async version => {
+        const info = {name: "JetBrains.WebStorm", version: "2026.1.1"};
+        const session = version === 1
+            ? (await agent.initialize({protocolVersion: 1, clientInfo: info})).agentCapabilities?.sessionCapabilities
+            : (await agent.initializeV2({protocolVersion: 2, info})).capabilities?.session;
+        expect(session).not.toHaveProperty("options");
+    });
+
+    it('should advertise the AIR extension only to AIR', async () => {
+        const result = await agent.initialize({
+            protocolVersion: acp.PROTOCOL_VERSION,
+            clientCapabilities: {_meta: {jetbrains: {air: {version: 1, capabilities: []}}}},
+        });
+        expect(result._meta).toEqual({
+            steering: {
+                supported: true,
+            },
+            sessionRead: {
+                supported: true,
+            },
+            jetbrains: {
+                air: {
+                    version: 1,
+                    goal: {
+                        version: 1,
+                        controlMethod: GOAL_CONTROL_METHOD,
+                        actions: ["set", "pause", "resume", "clear"],
+                    },
+                    capabilities: ["sessionFailure", "diffPatch", "agentFileChangeReport", "customInstructions", "nativeSubagentSessions", "asyncTasks", "recommendedValue", "rawInputRendering", "planContentDelta", "codexHooks"],
+                },
+            },
+        });
+    });
+
+    it.each([
+        ["a standard client", {subagents: {}}, undefined],
+        ["AIR", {subagents: {}, _meta: {jetbrains: {air: {version: 1, capabilities: []}}}}, {}],
+    ])('answers %s with the subagent session capability that only the AIR contract negotiates', async (_name, clientCapabilities, expected) => {
+        const result = await agent.initialize({protocolVersion: acp.PROTOCOL_VERSION, clientCapabilities});
+        expect((result.agentCapabilities?.sessionCapabilities as {subagents?: unknown}).subagents).toEqual(expected);
     });
 
     it('should advertise gateway auth when the client opts into gateway auth metadata', async () => {

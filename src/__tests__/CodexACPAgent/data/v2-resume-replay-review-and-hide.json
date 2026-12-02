@@ -53,7 +53,7 @@
     "update": {
       "messageId": "review-exited",
       "content": {
-        "text": "Exited review mode: Looks good",
+        "text": "Exited review mode.",
         "type": "text"
       },
       "sessionUpdate": "agent_message_chunk"
@@ -181,6 +181,116 @@
         "lody": {
           "turnId": "01990000-0000-7000-8000-000000000004"
         }
+      },
+      "sessionUpdate": "agent_message_chunk"
+    }
+  },
+  {
+    "sessionId": "thread-1",
+    "update": {
+      "messageId": "legacy-exit",
+      "content": [],
+      "_meta": null,
+      "sessionUpdate": "agent_message"
+    }
+  },
+  {
+    "sessionId": "thread-1",
+    "update": {
+      "messageId": "legacy-exit",
+      "content": {
+        "text": "Exited review mode: Earlier finding.",
+        "type": "text"
+      },
+      "sessionUpdate": "agent_message_chunk"
+    }
+  },
+  {
+    "sessionId": "thread-1",
+    "update": {
+      "messageId": "later-reply",
+      "content": [],
+      "_meta": null,
+      "sessionUpdate": "agent_message"
+    }
+  },
+  {
+    "sessionId": "thread-1",
+    "update": {
+      "messageId": "later-reply",
+      "content": {
+        "text": "Earlier finding.",
+        "type": "text"
+      },
+      "_meta": {
+        "lody": {
+          "turnId": "later-turn"
+        }
+      },
+      "sessionUpdate": "agent_message_chunk"
+    }
+  },
+  {
+    "sessionId": "thread-1",
+    "update": {
+      "messageId": "interrupted-exit",
+      "content": [],
+      "_meta": null,
+      "sessionUpdate": "agent_message"
+    }
+  },
+  {
+    "sessionId": "thread-1",
+    "update": {
+      "messageId": "interrupted-exit",
+      "content": {
+        "text": "Exited review mode.",
+        "type": "text"
+      },
+      "sessionUpdate": "agent_message_chunk"
+    }
+  },
+  {
+    "sessionId": "thread-1",
+    "update": {
+      "messageId": "interrupted-reply",
+      "content": [],
+      "_meta": null,
+      "sessionUpdate": "agent_message"
+    }
+  },
+  {
+    "sessionId": "thread-1",
+    "update": {
+      "messageId": "interrupted-reply",
+      "content": {
+        "text": "Review was interrupted. Please re-run /review and wait for it to complete.",
+        "type": "text"
+      },
+      "_meta": {
+        "lody": {
+          "turnId": "later-turn"
+        }
+      },
+      "sessionUpdate": "agent_message_chunk"
+    }
+  },
+  {
+    "sessionId": "thread-1",
+    "update": {
+      "messageId": "last-exit",
+      "content": [],
+      "_meta": null,
+      "sessionUpdate": "agent_message"
+    }
+  },
+  {
+    "sessionId": "thread-1",
+    "update": {
+      "messageId": "last-exit",
+      "content": {
+        "text": "Exited review mode: Final finding.",
+        "type": "text"
       },
       "sessionUpdate": "agent_message_chunk"
     }

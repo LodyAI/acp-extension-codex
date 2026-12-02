@@ -16,7 +16,7 @@
       "params": {
         "cursor": null,
         "limit": 100,
-        "sortKey": "updated_at",
+        "sortKey": "recency_at",
         "sortDirection": "desc",
         "modelProviders": [],
         "sourceKinds": [

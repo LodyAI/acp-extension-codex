@@ -1,0 +1,209 @@
+[
+  {
+    "codexRequest": "turn/start",
+    "params": {
+      "threadId": "thread-1",
+      "input": [
+        {
+          "type": "text",
+          "text": "Implement the approved plan.",
+          "text_elements": []
+        }
+      ],
+      "approvalPolicy": "on-request",
+      "approvalsReviewer": "user",
+      "sandboxPolicy": {
+        "type": "workspaceWrite",
+        "writableRoots": [],
+        "networkAccess": false,
+        "excludeTmpdirEnvVar": false,
+        "excludeSlashTmp": false
+      },
+      "summary": "auto",
+      "effort": "medium",
+      "model": "gpt-5",
+      "serviceTier": null
+    }
+  },
+  {
+    "codexResponse": "turn/start"
+  },
+  {
+    "codexNotification": "turn/started"
+  },
+  {
+    "codexNotification": "item/completed"
+  },
+  {
+    "codexNotification": "item/completed"
+  },
+  {
+    "sessionUpdate": {
+      "title": "Implement the approved plan.",
+      "_meta": {
+        "lody": {
+          "titleSource": "fallback"
+        }
+      },
+      "sessionUpdate": "session_info_update"
+    }
+  },
+  {
+    "sessionUpdate": {
+      "content": {
+        "text": "1. Do the change.",
+        "type": "text"
+      },
+      "messageId": "plan-item",
+      "_meta": {
+        "lody": {
+          "messagePhase": "final_answer"
+        }
+      },
+      "sessionUpdate": "agent_message_chunk"
+    }
+  },
+  {
+    "codexNotification": "turn/completed"
+  },
+  {
+    "sessionUpdate": {
+      "configOptions": [
+        {
+          "currentValue": "gpt-5",
+          "options": [
+            {
+              "value": "gpt-5",
+              "name": "5",
+              "description": "gpt-5 model"
+            }
+          ],
+          "type": "select",
+          "id": "model",
+          "name": "Model",
+          "description": "Model Codex uses for the session",
+          "category": "model"
+        },
+        {
+          "currentValue": "medium",
+          "options": [
+            {
+              "value": "medium",
+              "name": "Medium",
+              "description": "Balanced"
+            }
+          ],
+          "type": "select",
+          "id": "reasoning_effort",
+          "name": "Reasoning effort",
+          "description": "How much reasoning effort the model should use",
+          "category": "thought_level"
+        },
+        {
+          "currentValue": "agent",
+          "options": [
+            {
+              "value": "read-only",
+              "name": "Read-only",
+              "description": "Requires approval to edit files and run commands.",
+              "_meta": {
+                "kind": "standard"
+              }
+            },
+            {
+              "value": "agent",
+              "name": "Agent",
+              "description": "Read and edit files, and run commands.",
+              "_meta": {
+                "kind": "standard"
+              }
+            },
+            {
+              "value": "agent-auto-review",
+              "name": "Agent (auto review)",
+              "description": "Read and edit files, and run commands. Approval requests are reviewed automatically by a Codex subagent.",
+              "_meta": {
+                "kind": "auto_review"
+              }
+            },
+            {
+              "value": "agent-full-access",
+              "name": "Agent (full access)",
+              "description": "Codex can edit files outside this workspace and run commands with network access. Exercise caution when using.",
+              "_meta": {
+                "kind": "full_access"
+              }
+            }
+          ],
+          "type": "select",
+          "id": "mode",
+          "name": "Mode",
+          "description": "Approval and sandboxing preset for the session",
+          "category": "mode"
+        },
+        {
+          "currentValue": false,
+          "type": "boolean",
+          "id": "plan_mode",
+          "name": "Plan",
+          "description": "Plan before implementing; permissions are controlled separately."
+        }
+      ],
+      "sessionUpdate": "config_option_update"
+    }
+  },
+  {
+    "codexRequest": "turn/start",
+    "params": {
+      "threadId": "thread-1",
+      "input": [
+        {
+          "type": "text",
+          "text": "Implement the approved plan.",
+          "text_elements": []
+        }
+      ],
+      "approvalPolicy": "on-request",
+      "approvalsReviewer": "user",
+      "sandboxPolicy": {
+        "type": "workspaceWrite",
+        "writableRoots": [],
+        "networkAccess": false,
+        "excludeTmpdirEnvVar": false,
+        "excludeSlashTmp": false
+      },
+      "summary": "auto",
+      "effort": "medium",
+      "model": "gpt-5",
+      "serviceTier": null,
+      "clientUserMessageId": "<implementationId>"
+    }
+  },
+  {
+    "codexResponse": "turn/start"
+  },
+  {
+    "codexNotification": "turn/started"
+  },
+  {
+    "codexNotification": "item/started"
+  },
+  {
+    "codexNotification": "item/completed"
+  },
+  {
+    "codexNotification": "turn/completed"
+  },
+  {
+    "promptResponse": {
+      "stopReason": "end_turn",
+      "usage": null,
+      "_meta": {
+        "quota": {
+          "token_count": null,
+          "model_usage": []
+        }
+      }
+    }
+  }
+]

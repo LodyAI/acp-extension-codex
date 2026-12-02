@@ -2,6 +2,36 @@
   "response": {
     "configOptions": [
       {
+        "currentValue": "gpt-5",
+        "options": [
+          {
+            "value": "gpt-5",
+            "name": "5",
+            "description": "gpt-5 model"
+          }
+        ],
+        "type": "select",
+        "configId": "model",
+        "name": "Model",
+        "description": "Model Codex uses for the session",
+        "category": "model"
+      },
+      {
+        "currentValue": "medium",
+        "options": [
+          {
+            "value": "medium",
+            "name": "Medium",
+            "description": "Balanced"
+          }
+        ],
+        "type": "select",
+        "configId": "reasoning_effort",
+        "name": "Reasoning effort",
+        "description": "How much reasoning effort the model should use",
+        "category": "thought_level"
+      },
+      {
         "currentValue": "agent",
         "options": [
           {
@@ -49,36 +79,6 @@
         "configId": "plan_mode",
         "name": "Plan",
         "description": "Plan before implementing; permissions are controlled separately."
-      },
-      {
-        "currentValue": "gpt-5",
-        "options": [
-          {
-            "value": "gpt-5",
-            "name": "5",
-            "description": "gpt-5 model"
-          }
-        ],
-        "type": "select",
-        "configId": "model",
-        "name": "Model",
-        "description": "Model Codex uses for the session",
-        "category": "model"
-      },
-      {
-        "currentValue": "medium",
-        "options": [
-          {
-            "value": "medium",
-            "name": "Medium",
-            "description": "Balanced"
-          }
-        ],
-        "type": "select",
-        "configId": "reasoning_effort",
-        "name": "Reasoning effort",
-        "description": "How much reasoning effort the model should use",
-        "category": "thought_level"
       }
     ],
     "availableCommands": [
@@ -219,30 +219,6 @@
     {
       "sessionId": "thread-1",
       "update": {
-        "_meta": {
-          "lody": {
-            "goal": null
-          }
-        },
-        "sessionUpdate": "session_info_update"
-      }
-    },
-    {
-      "sessionId": "thread-1",
-      "update": {
-        "title": "Inserted via session/prompt",
-        "_meta": {
-          "lody": {
-            "goal": null,
-            "titleSource": "fallback"
-          }
-        },
-        "sessionUpdate": "session_info_update"
-      }
-    },
-    {
-      "sessionId": "thread-1",
-      "update": {
         "messageId": "client-user-1",
         "content": [],
         "_meta": null,
@@ -319,6 +295,7 @@
       "sessionId": "thread-1",
       "update": {
         "toolCallId": "item-cmd-1",
+        "name": null,
         "title": "ls",
         "kind": "execute",
         "status": "completed",
@@ -328,10 +305,13 @@
             "type": "terminal"
           }
         ],
+        "locations": null,
         "rawInput": {
           "command": "ls",
           "cwd": "/workspace"
         },
+        "rawOutput": null,
+        "capabilities": null,
         "_meta": null,
         "sessionUpdate": "tool_call_update"
       }
@@ -341,13 +321,43 @@
       "update": {
         "terminalId": "item-cmd-1",
         "output": {
-          "data": "UkVBRE1FLm1kCg=="
+          "data": "UkVBRE1FLm1kDQo="
         },
         "exitStatus": {
           "exitCode": 0,
           "signal": null
         },
         "sessionUpdate": "terminal_update"
+      }
+    },
+    {
+      "sessionId": "thread-1",
+      "update": {
+        "sessionUpdate": "replay_complete"
+      }
+    },
+    {
+      "sessionId": "thread-1",
+      "update": {
+        "_meta": {
+          "lody": {
+            "goal": null
+          }
+        },
+        "sessionUpdate": "session_info_update"
+      }
+    },
+    {
+      "sessionId": "thread-1",
+      "update": {
+        "title": "Inserted via session/prompt",
+        "_meta": {
+          "lody": {
+            "goal": null,
+            "titleSource": "fallback"
+          }
+        },
+        "sessionUpdate": "session_info_update"
       }
     },
     {
@@ -378,6 +388,7 @@
     {
       "sessionId": "thread-1",
       "update": {
+        "background": [],
         "state": "idle",
         "sessionUpdate": "state_update"
       }

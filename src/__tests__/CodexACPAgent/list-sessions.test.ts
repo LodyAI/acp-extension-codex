@@ -92,7 +92,7 @@ describe("CodexACPAgent - list sessions", () => {
         expect(codexAppServerClient.threadList).toHaveBeenCalledWith(expect.objectContaining({
             cwd: "/repo/project",
             limit: 100,
-            sortKey: "updated_at",
+            sortKey: "recency_at",
             sortDirection: "desc",
             sourceKinds: [
                 "cli",

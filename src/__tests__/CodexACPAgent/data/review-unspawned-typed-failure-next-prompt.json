@@ -1,6 +1,15 @@
 {
   "updates": [
     {
+      "title": "hello",
+      "sessionUpdate": "session_info_update",
+      "_meta": {
+        "lody": {
+          "titleSource": "fallback"
+        }
+      }
+    },
+    {
       "sessionUpdate": "agent_message_chunk",
       "messageId": "next-message",
       "content": {

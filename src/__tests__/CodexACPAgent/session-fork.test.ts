@@ -21,7 +21,7 @@ describe("ACP session fork", () => {
         vi.spyOn(codexAppServerClient, "listSkills").mockResolvedValue({data: []});
         vi.spyOn(codexAppServerClient, "configRead").mockResolvedValue({config: {}} as never);
         const threadForkSpy = vi.spyOn(codexAppServerClient, "threadFork").mockResolvedValue({
-            thread: {id: "child-session-id"},
+            thread: {id: "child-session-id", path: null},
             model: model.id,
             modelProvider: "openai",
             serviceTier: null,
@@ -56,6 +56,8 @@ describe("ACP session fork", () => {
             collaborationMode: "default",
             permissionProfiles: [],
             activePermissionProfileId: null,
+            rewindable: false,
+            rolloutPath: null,
             modelProvider: "openai",
             currentServiceTier: null,
             additionalDirectories: ["/workspace/extra"],
@@ -114,6 +116,7 @@ describe("ACP session fork", () => {
                     fetchAvailableModels: vi.fn(),
                     createCurrentModelId: vi.fn(),
                     getCollaborationMode: vi.fn(),
+                    resolveCursorTurn: vi.fn(),
                 },
             ),
         ).rejects.toBe(backfillError);
@@ -128,7 +131,7 @@ describe("ACP session fork", () => {
         const model = createTestModel({id: "gpt-5"});
 
         vi.spyOn(client, "readAuthRequirement").mockResolvedValue({required: false, account: null});
-        vi.spyOn(client, "getAccount").mockResolvedValue({userId: null, account: null, requiresOpenaiAuth: false});
+        vi.spyOn(client, "getAccount").mockResolvedValue({account: null, userId: null, requiresOpenaiAuth: false});
         vi.spyOn(client, "listSkills").mockResolvedValue({data: []});
         const forkSpy = vi.spyOn(client, "forkSession").mockResolvedValue({
             sessionId: "fork-id",
@@ -149,17 +152,19 @@ describe("ACP session fork", () => {
 
         expect(response.sessionId).toBe("fork-id");
         expect(agent.getSessionState("fork-id").cwd).toBe("/workspace");
+        // Forking reports the login to both standard and legacy clients.
         expect(fixture.getAcpConnectionEvents([])).toEqual([
             {
                 method: "notify",
                 args: ["_auth/status_update", {authStatus: {kind: "none", label: "Not logged in"}}],
             },
+            {method: "notify", args: ["auth/status_update", {state: "not_required"}]},
         ]);
         expect(forkSpy).toHaveBeenCalledWith({
             sessionId: "source-id",
             cwd: "/workspace",
             mcpServers: [],
-        }, expect.any(Function), expect.any(Function), undefined);
+        }, expect.any(Function), expect.any(Function), undefined, expect.any(Function));
         // Regression pin: v1 must keep sending `modes` (v2 drops it via `forkSessionV2`).
         expect(response.modes).toBeDefined();
     });
@@ -171,7 +176,7 @@ describe("ACP session fork", () => {
         const mcpStartup = deferred<McpStartupResult>();
 
         vi.spyOn(client, "readAuthRequirement").mockResolvedValue({required: false, account: null});
-        vi.spyOn(client, "getAccount").mockResolvedValue({userId: null, account: null, requiresOpenaiAuth: false});
+        vi.spyOn(client, "getAccount").mockResolvedValue({account: null, userId: null, requiresOpenaiAuth: false});
         vi.spyOn(client, "listSkills").mockResolvedValue({data: []});
         vi.spyOn(client, "forkSession").mockResolvedValue({
             sessionId: "fork-id",
@@ -212,7 +217,7 @@ describe("ACP session fork", () => {
         const client = fixture.getCodexAcpClient();
 
         vi.spyOn(client, "readAuthRequirement").mockResolvedValue({required: false, account: null});
-        vi.spyOn(client, "getAccount").mockResolvedValue({userId: null, account: null, requiresOpenaiAuth: false});
+        vi.spyOn(client, "getAccount").mockResolvedValue({account: null, userId: null, requiresOpenaiAuth: false});
         vi.spyOn(client, "listSkills").mockResolvedValue({data: []});
         vi.spyOn(client, "forkSession").mockResolvedValue({
             sessionId: "fork-id",

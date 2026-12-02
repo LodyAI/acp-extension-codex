@@ -1,10 +1,57 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ServerNotification } from "../../app-server";
-import { setupPromptTestSession } from "../acp-test-utils";
+import { deferred, setupPromptTestSession } from "../acp-test-utils";
 import { MAX_SESSION_TITLE_LENGTH } from "../../SessionTitle";
+import {
+    connectSession, createTurn, itemCompleted, itemStarted, sessionId as wireSessionId,
+    turnCompleted, turnStarted, userMessageItem, type PromptSession,
+} from "./v2-prompt-harness";
+
+function publishedTitles(client: PromptSession) {
+    return client.scopedUpdates.flatMap(({sessionId, update}) =>
+        sessionId === wireSessionId && update.sessionUpdate === "session_info_update" && update.title ? [update.title] : []);
+}
 
 describe("CodexEventHandler - session info updates", () => {
     const sessionId = "test-session-id";
+
+    it.each([1, 2] as const)("publishes the fallback title during the first turn on ACP v%i without starting an auxiliary title turn", async version => {
+        const client = await connectSession(version);
+        try {
+            const start = vi.spyOn(client.appServer, "turnStart");
+            const accepted = deferred<void>();
+            client.setTurnStart(async () => {
+                await accepted.promise;
+                return {turn: createTurn("inProgress")};
+            });
+            const response = client.sendPrompt([
+                {type: "text", text: "Fix the flaky test in CI"},
+                {type: "resource", resource: {uri: "file:///build.log", text: "BUILD_LOG_CONTENT"}},
+            ]);
+            await vi.waitFor(() => expect(client.turnStartParams).toHaveLength(1));
+            const main = start.mock.calls[0]![0];
+            const user = {type: "userMessage" as const, id: "user", clientId: main.clientUserMessageId ?? null, content: main.input};
+            client.emit(turnStarted("unrelated-turn"));
+            client.emit(itemCompleted(userMessageItem(null), "unrelated-turn"));
+            client.emit(turnCompleted("unrelated-turn"));
+            client.emit(turnStarted());
+            client.emit(itemStarted(user));
+            await client.waitForNotifications();
+            expect(publishedTitles(client)).toEqual([]);
+
+            client.emit(itemCompleted(user));
+            client.emit(itemCompleted(user));
+            await client.waitForNotifications();
+            accepted.resolve();
+            await vi.waitFor(() => expect(publishedTitles(client)).toEqual(["Fix the flaky test in CI"]));
+            expect(start).toHaveBeenCalledTimes(1);
+            client.emit(turnCompleted());
+            await response;
+            await client.promptRunFinished();
+        } finally {
+            client.connection.close();
+        }
+    });
 
     it("uses the first user prompt as a fallback session title", async () => {
         const { mockFixture } = setupPromptTestSession({

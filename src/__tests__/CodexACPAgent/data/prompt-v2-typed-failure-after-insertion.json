@@ -31,6 +31,7 @@
   },
   {
     "sessionUpdate": {
+      "background": [],
       "state": "running",
       "sessionUpdate": "state_update"
     }
@@ -64,11 +65,23 @@
   },
   {
     "sessionUpdate": {
+      "title": "Hello",
+      "_meta": {
+        "lody": {
+          "titleSource": "fallback"
+        }
+      },
+      "sessionUpdate": "session_info_update"
+    }
+  },
+  {
+    "sessionUpdate": {
       "error": {
         "code": -32603,
         "message": "You've hit your usage limit."
       },
       "stopReason": "error",
+      "background": [],
       "_meta": {
         "quota": {
           "token_count": null,

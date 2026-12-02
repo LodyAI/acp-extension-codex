@@ -90,7 +90,7 @@ export class SessionIndexTitles {
                         sessionState.sessionTitleSource = previousTitleSource;
                     }
                     if (!this.explicitTitles.has(sessionId)) {
-                        // An automatic title that was dropped for this rename comes after the next turn.
+                        // Automatic title generation belongs to the ACP client.
                     }
                     throw err;
                 }
