@@ -10,8 +10,7 @@ import {expectConformingV2SessionUpdates} from "./v2-session-update-guard";
 const worker = "worker";
 const childId = `${sessionId}:subagent:${worker}`;
 const message = (id: string, text: string): ThreadItem => ({
-    moderation: null,
-    type: "agentMessage", id, text, phase: null, memoryCitation: null, delivery: null, questions: null,
+    type: "agentMessage", id, text, phase: null, moderation: null, memoryCitation: null, delivery: null, questions: null,
 });
 function activity(id = worker, path = "/root/worker"): Extract<ThreadItem, {type: "subAgentActivity"}> {
     return {type: "subAgentActivity", id: `activity-${id}`, agentThreadId: id, agentPath: path,
@@ -24,7 +23,7 @@ function spawn(sender = sessionId, receiver = worker): Extract<ThreadItem, {type
 const onWorker = (event: ServerNotification): ServerNotification => ({...event, params: {...event.params, threadId: worker}} as ServerNotification);
 const command = (status: "inProgress" | "completed") =>
     ({...commandExecutionItem("command", status), aggregatedOutput: status === "completed" ? "Recorded output" : "Before", exitCode: status === "completed" ? 0 : null});
-type Stored = {items: ThreadItem[]; parent?: string | null; status?: TurnStatus; paginated?: boolean; unavailable?: boolean; metadataId?: string};
+type Stored = {items: ThreadItem[]; parent?: string | null; cwd?: string; name?: string; status?: TurnStatus; paginated?: boolean; unavailable?: boolean; metadataId?: string};
 
 async function flush(h: PromptSession) {
     await h.waitForNotifications();
@@ -36,6 +35,7 @@ function history(h: PromptSession, nodes: Record<string, Stored>, onRead?: (id: 
     const resumes: string[] = [];
     const thread = (id: string) => ({
         ...createThread(), id: nodes[id]?.metadataId ?? id, parentThreadId: nodes[id]?.parent ?? null,
+        cwd: nodes[id]?.cwd ?? cwd, name: nodes[id]?.name ?? null,
         status: id === sessionId ? {type: "idle" as const} : {type: "notLoaded" as const},
         historyMode: nodes[id]?.paginated ? "paginated" as const : "legacy" as const,
     });
@@ -69,8 +69,9 @@ describe.each([1, 2] as const)("ACP v%s recorded child replay", version => {
         sessionId, cwd, mcpServers: [], ...(version === 2 ? {replayFrom: {type: "start"}} : {}),
     });
     const childUpdates = (id = childId) => h.scopedUpdates.filter(entry => entry.sessionId === id);
-    const gap = () => h.scopedUpdates.filter(entry => entry.sessionId === sessionId
-        && entry.update.sessionUpdate === "agent_thought_chunk" && entry.update.messageId === `${sessionId}:subagent-history-gap`);
+    const gap = () => h.scopedUpdates.filter(entry => entry.sessionId === sessionId && (version === 1
+        ? entry.update.sessionUpdate === "agent_thought_chunk" && entry.update.messageId === `${sessionId}:subagent-history-gap`
+        : entry.update.sessionUpdate === "notice" && entry.update.title === "Some recorded child history is unavailable or incomplete."));
     const text = (value: string) => h.scopedUpdates.some(entry => entry.update.sessionUpdate === "agent_message_chunk"
         && entry.update.content !== null && typeof entry.update.content === "object"
         && "text" in entry.update.content && entry.update.content.text === value);
@@ -79,7 +80,7 @@ describe.each([1, 2] as const)("ACP v%s recorded child replay", version => {
         await connect();
         const {reads, resumes} = history(h, {
             [sessionId]: {items: [format === "activity" ? activity() : spawn(), message("parent", "Parent history")]},
-            [worker]: {parent: "foreign-root", items: [message("saved", "Saved child answer")]},
+            [worker]: {parent: "foreign-root", name: "Saved investigation", items: [message("saved", "Saved child answer")]},
         });
         const start = h.wireMessages.length;
         await load();
@@ -87,6 +88,14 @@ describe.each([1, 2] as const)("ACP v%s recorded child replay", version => {
         await flush(h);
         expect(text("Saved child answer")).toBe(true);
         expect(text("Parent history")).toBe(true);
+        const title = h.scopedUpdates.findIndex(entry => entry.sessionId === childId
+            && entry.update.sessionUpdate === "session_info_update" && entry.update.title === "Saved investigation");
+        expect(title).toBeGreaterThanOrEqual(0);
+        if (version === 2) {
+            const marker = h.scopedUpdates.findIndex(entry => entry.sessionId === childId && entry.update.sessionUpdate === "replay_complete");
+            expect(marker).toBeGreaterThanOrEqual(0);
+            expect(title).toBeGreaterThan(marker);
+        }
         expect(resumes).toEqual([sessionId]);
         expect(reads.filter(read => read.id === worker && read.includeTurns)).toHaveLength(1);
         expect(h.scopedUpdates.slice(boundary).filter(entry => entry.sessionId === childId)).toEqual([]);
@@ -125,13 +134,75 @@ describe.each([1, 2] as const)("ACP v%s recorded child replay", version => {
         await load();
         await flush(h);
         const known = new Set([sessionId]);
+        const completed = new Set<string>();
         for (const entry of h.scopedUpdates) {
             expect(known.has(entry.sessionId)).toBe(true);
             if (entry.update.sessionUpdate === "subagent_update" && typeof entry.update.sessionId === "string") known.add(entry.update.sessionId);
+            if (entry.update.sessionUpdate === "replay_complete") {
+                expect(completed.has(entry.sessionId)).toBe(false);
+                completed.add(entry.sessionId);
+            }
         }
+        expect(completed).toEqual(version === 2 ? known : new Set());
         expect(text("Nested answer")).toBe(true);
         expect(childUpdates().some(entry => entry.update.sessionUpdate === "user_message_chunk")).toBe(false);
-        expect(gap()).toHaveLength(1);
+        // The spawn record holds no prompt, so no sender view exists to name or link.
+        expect(childUpdates().filter(entry => entry.update.sessionUpdate === "session_message").map(entry => entry.update))
+            .toEqual([{sessionUpdate: "session_message", messageId: "item-user", recipientSessionId: childId,
+                content: [{type: "text", text: "Agent-owned input"}]}]);
+        expect(gap()).toEqual([]);
+    });
+
+    it("replays delegated tasks as linked session messages before the child's responses", async () => {
+        await connect();
+        const send = (tool: "sendInput" | "wait", prompt: string | null): ThreadItem => ({...spawn(), id: tool, tool, prompt});
+        history(h, {
+            [sessionId]: {items: [{...spawn(), id: "failed-spawn", status: "failed", receiverThreadIds: []},
+                {...spawn(), id: "spawn", prompt: "Find the bug"}, send("sendInput", "Also check Windows"), send("wait", null)]},
+            [worker]: {parent: sessionId, cwd: "/worktrees/worker", items: [
+                {...userMessageItem(null, "Find the bug"), id: "task-1"}, message("first", "First answer"),
+                {...spawn(worker, sessionId), tool: "sendMessage", id: "reply", prompt: "Found the cause"},
+                {...userMessageItem(null, "Also check Windows"), id: "task-2"}, message("second", ':codex-file-citation{path="file.ts"}'),
+            ]},
+        });
+        await load();
+        await flush(h);
+        const kinds = ["session_message", "tool_call", "tool_call_update", "agent_message_chunk", "agent_message"];
+        const updates = h.scopedUpdates.filter(entry => kinds.includes(entry.update.sessionUpdate)
+            || (entry.update.sessionUpdate === "subagent_update" && !("state" in entry.update)));
+        expect(updates).toContainEqual(expect.objectContaining({sessionId: childId, update:
+            expect.objectContaining({toolCallId: "reply", content: [{type: "session", sessionId}]})}));
+        expect(text("[file.ts](/worktrees/worker/file.ts)")).toBe(true);
+        expect(updates).toContainEqual(expect.objectContaining({sessionId, update:
+            expect.objectContaining({toolCallId: "failed-spawn", status: "failed"})}));
+        await expect(JSON.stringify(updates, null, 2) + "\n").toMatchFileSnapshot(`data/subagent-replay-v${version}-delegation.json`);
+        expect(gap()).toEqual([]);
+    });
+
+    it("keeps the observed sender and recipient when an activity has no readable body", async () => {
+        await connect();
+        const supervisor = "coordinator";
+        const supervisorId = `${sessionId}:subagent:${supervisor}`;
+        history(h, {
+            [sessionId]: {items: [activity(supervisor, "/root/coordinator")]},
+            [supervisor]: {parent: sessionId, items: [
+                activity(worker, "/root/coordinator/worker"),
+                {...activity(worker, "/root/coordinator/worker"), id: "finished", kind: "completed"},
+            ]},
+            [worker]: {parent: supervisor, items: [
+                {...activity(supervisor, "/root/coordinator"), id: "to-supervisor", kind: "interacted"},
+                {...activity(sessionId, "/root"), id: "to-root", kind: "interacted"},
+            ]},
+        });
+        await load();
+        await flush(h);
+        const sent = h.scopedUpdates.flatMap(({sessionId: owner, update}) =>
+            update.sessionUpdate === "session_message" ? [[owner, update.senderSessionId, update.recipientSessionId, update.content]] : []);
+        expect(sent).toEqual([
+            [sessionId, sessionId, supervisorId, undefined], [supervisorId, supervisorId, childId, undefined],
+            [childId, childId, supervisorId, undefined], [childId, childId, sessionId, undefined],
+        ]);
+        expect(gap()).toEqual([]);
     });
 
     it.each([false, true])("enriches an existing pathless parent before replaying a newly recorded descendant (cold: %s)", async cold => {
@@ -148,6 +219,10 @@ describe.each([1, 2] as const)("ACP v%s recorded child replay", version => {
         await flush(h);
         expect(text("Newly recovered descendant")).toBe(true);
         const coordinatorId = `${sessionId}:subagent:coordinator`;
+        expect(h.scopedUpdates.some(entry => entry.sessionId === sessionId && entry.update.sessionUpdate === "session_message"
+            && entry.update.recipientSessionId === coordinatorId)).toBe(true);
+        expect(h.scopedUpdates.some(entry => entry.sessionId === sessionId && entry.update.sessionUpdate === "subagent_update"
+            && entry.update.sessionId === coordinatorId && entry.update.title === "Coordinator")).toBe(true);
         expect(h.scopedUpdates.some(entry => entry.sessionId === coordinatorId
             && entry.update.sessionUpdate === "subagent_update" && entry.update.sessionId === childId)).toBe(true);
         expect(gap()).toEqual([]);
@@ -263,11 +338,19 @@ describe.each([1, 2] as const)("ACP v%s recorded child replay", version => {
             entry.update.sessionUpdate === "subagent_update" && entry.update.sessionId === childId
             && entry.update.state && typeof entry.update.state === "object"
             && (entry.update.state as {state: string}).state === "running")).toBe(true));
+        await flush(h);
+        if (version === 2) await vi.waitFor(() => expect(h.scopedUpdates.slice(before)).toContainEqual({sessionId: childId,
+            update: {sessionUpdate: "terminal_output_chunk", terminalId: "command", data: Buffer.from("After").toString("base64")}}));
         h.emit({method: "item/completed", params: {threadId: worker, turnId: "child-turn", completedAtMs: 0,
             item: {...command("completed"), aggregatedOutput: "BeforeAfter"}}});
         await flush(h);
         const updates = h.scopedUpdates.slice(before).filter(entry => entry.sessionId === childId);
         expect(JSON.stringify(updates)).not.toContain("BeforeAfter");
+        if (version === 2) {
+            expect(updates.map(entry => entry.update)).toContainEqual({
+                sessionUpdate: "terminal_output_chunk", terminalId: "command", data: Buffer.from("After").toString("base64"),
+            });
+        }
         expect(gap()).toHaveLength(1);
         await expect(JSON.stringify(updates, null, 2)).toMatchFileSnapshot(`data/subagent-replay-v${version}-running-tool.json`);
     });
@@ -321,7 +404,7 @@ describe.each([1, 2] as const)("ACP v%s recorded child replay", version => {
         }));
         await load();
         await flush(h);
-        expect(childUpdates()).toEqual([]);
+        expect(childUpdates().filter(entry => !["replay_complete", "session_info_update"].includes(entry.update.sessionUpdate))).toEqual([]);
         expect(gap()).toHaveLength(1);
     });
 

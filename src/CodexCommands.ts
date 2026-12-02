@@ -273,7 +273,7 @@ export class CodexCommands {
     private buildAvailableCommands(skillsEntries: SkillsListEntry[], airClient: boolean): AvailableCommand[] {
         const commands = new Map<string, AvailableCommand>();
 
-        for (const builtin of this.getBuiltinCommands()) {
+        for (const builtin of this.getBuiltinCommands(airClient)) {
             commands.set(builtin.name, builtin);
         }
 
@@ -299,21 +299,24 @@ export class CodexCommands {
     /**
      * See the original cli commands documentation here: https://developers.openai.com/codex/cli/slash-commands/
      */
-    private getBuiltinCommands(): AvailableCommand[] {
+    getBuiltinCommands(airClient = false): AvailableCommand[] {
+        const commandAction = (action: Record<string, unknown>) => ({
+            _meta: airClient
+                ? withAirMeta({commandAction: action}, AIR_COMMAND_ACTION_KEY, action)
+                : {commandAction: action},
+        });
         return [
             {
                 name: "plan",
                 description: "Turn plan mode on and optionally send a prompt.",
                 input: {hint: "prompt (optional)"},
-                _meta: {
-                    commandAction: {
-                        kind: "setConfigOption",
-                        configId: LODY_PLAN_MODE_CONFIG_ID,
-                        value: true,
-                        resetValue: false,
-                        presentation: "state",
-                    },
-                },
+                ...commandAction({
+                    kind: "setConfigOption",
+                    configId: LODY_PLAN_MODE_CONFIG_ID,
+                    value: true,
+                    resetValue: false,
+                    presentation: "state",
+                }),
             },
             {
                 name: "mcp",
@@ -354,12 +357,10 @@ export class CodexCommands {
                 name: "goal",
                 description: "Set a goal to keep pursuing.",
                 input: { hint: "[<objective>|clear|pause|resume]" },
-                _meta: {
-                    commandAction: {
-                        kind: "prefixPrompt",
-                        presentation: "state",
-                    },
-                },
+                ...commandAction({
+                    kind: "prefixPrompt",
+                    presentation: "state",
+                }),
             },
             {
                 name: "rename",

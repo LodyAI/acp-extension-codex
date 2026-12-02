@@ -29,5 +29,14 @@
       },
       "sessionUpdate": "session_info_update"
     }
+  },
+  {
+    "sessionId": "session-1",
+    "update": {
+      "severity": "warning",
+      "title": "UserPromptSubmit hook blocked the prompt",
+      "description": "blocked by policy",
+      "sessionUpdate": "notice"
+    }
   }
 ]

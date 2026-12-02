@@ -112,7 +112,7 @@ describe("paginated thread history", () => {
 
         const loaded = await client.loadSession({sessionId: "history", cwd: "/workspace", mcpServers: []});
 
-        expect(loaded.thread.turns).toEqual(mode === "legacy" ? stored : []);
+        expect(loaded.thread.turns).toEqual([]);
         expect(await collect(loaded.history)).toEqual(expectedIds);
         expect(loaded.thread.name).toBe(mode === "paginated" ? "Resume metadata" : "Later metadata");
         expect(read.mock.calls).toEqual(mode === "paginated" ? [] : [

@@ -23,9 +23,14 @@
   {
     "sessionId": "thread-1:subagent:worker",
     "update": {
-      "stopReason": "end_turn",
-      "state": "idle",
-      "sessionUpdate": "state_update"
+      "sessionUpdate": "replay_complete"
+    }
+  },
+  {
+    "sessionId": "thread-1:subagent:worker",
+    "update": {
+      "title": "Saved investigation",
+      "sessionUpdate": "session_info_update"
     }
   }
 ]

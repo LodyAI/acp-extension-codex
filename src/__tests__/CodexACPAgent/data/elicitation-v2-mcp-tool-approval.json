@@ -1,0 +1,46 @@
+[
+  {
+    "sessionId": "thread-1",
+    "title": "Run MCP tool?",
+    "description": "Allow the docs server to run write?",
+    "subject": {
+      "toolCall": {
+        "toolCallId": "mcp-write-1",
+        "kind": "execute"
+      },
+      "type": "tool_call"
+    },
+    "options": [
+      {
+        "optionId": "allow_once",
+        "name": "Allow",
+        "kind": "allow_once",
+        "_meta": {
+          "permission": {
+            "version": 1,
+            "description": "Run the tool and continue."
+          }
+        }
+      },
+      {
+        "optionId": "cancel",
+        "name": "Cancel",
+        "kind": "reject_once",
+        "_meta": {
+          "permission": {
+            "version": 1,
+            "description": "Cancel this tool call"
+          }
+        }
+      }
+    ],
+    "_meta": {
+      "permission": {
+        "version": 1,
+        "title": "Run MCP tool?",
+        "description": "Allow the docs server to run write?"
+      },
+      "is_mcp_tool_approval": true
+    }
+  }
+]

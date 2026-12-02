@@ -117,13 +117,14 @@ describe('session/request_permission over ACP v2', () => {
         closeClient = () => client.connection.close();
         const {finishTurn} = await startRunningPrompt(client);
 
-        await client.triggerApproval(CommandExecutionApprovalRequest.method, commandApprovalParams({reason: "Needs a listing"}));
+        const reason = "    ls -la\n\nInspect **all** entries.";
+        await client.triggerApproval(CommandExecutionApprovalRequest.method, commandApprovalParams({reason}));
 
         expect(requests).toHaveLength(1);
-        expect(requests[0]).toMatchObject({title: "Run command?", description: "Needs a listing"});
+        expect(requests[0]).toMatchObject({title: "Run command?", description: reason});
         expect(requests[0]!._meta).toEqual({
-            permission: {version: 1, title: "Run command?", description: "Needs a listing"},
-            jetbrains: {air: {version: 1, permission: {version: 1, title: "Run command?", description: "Needs a listing"}}},
+            permission: {version: 1, title: "Run command?", description: reason},
+            jetbrains: {air: {version: 1, permission: {version: 1, title: "Run command?", description: reason}}},
         });
 
         await finishTurn();
@@ -332,7 +333,9 @@ describe('session/request_permission over ACP v2', () => {
             {state: "running"},
             {state: "idle", stopReason: "end_turn"},
         ]);
-        await expect(dump(transcript, messageId).replaceAll(implementationId, "<implementationId>"))
+        // The app-server and ACP are separate transports. Only the order on the ACP wire is specified.
+        const acpTranscript = transcript.filter(entry => !("codexRequest" in entry || "codexResponse" in entry || "codexNotification" in entry));
+        await expect(dump(acpTranscript, messageId).replaceAll(implementationId, "<implementationId>"))
             .toMatchFileSnapshot('data/permissions-v2-plan-implementation.json');
     });
 });

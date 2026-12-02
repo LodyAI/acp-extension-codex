@@ -5,7 +5,9 @@ import type {
 } from "../CodexAppServerClient";
 import type {ServerNotification} from "../app-server";
 import type {Thread} from "../app-server/v2";
-import {isRootAgentPath} from "./CodexAgentPath";
+import {logger} from "../Logger";
+import type {SubagentProtocol} from "./AcpSubagents";
+import {isRootAgentPath, threadSpawnSource} from "./CodexAgentPath";
 
 export type SubagentInteraction = <T>(
     sessionId: string, itemId: string | undefined, request: () => Promise<T>, turnId?: string | null,
@@ -13,8 +15,9 @@ export type SubagentInteraction = <T>(
 
 type Subscription = {
     rootSessionId: string;
-    supportsSubagents: boolean;
+    subagentProtocol: SubagentProtocol;
     dispatch(event: ServerNotification): void;
+    handleNotification(event: ServerNotification): void | Promise<void>;
     enqueueInteraction(event: ServerNotification): void;
     approvalHandler: ApprovalHandler;
     elicitationHandler: ElicitationHandler;
@@ -62,9 +65,14 @@ export class CodexSubagentSubscriptions {
         this.sessions.delete(rootSessionId);
     }
 
-    redispatch(rootSessionId: string, notifications: ServerNotification[]): void {
+    /** Already on the notification lane; buffered events precede later live events. */
+    async drain(rootSessionId: string, notifications: ServerNotification[]): Promise<void> {
         const session = this.sessions.get(rootSessionId);
-        if (session) for (const notification of notifications) session.current.dispatch(notification);
+        if (!session) return;
+        for (const notification of notifications) {
+            try { await session.current.handleNotification(notification); }
+            catch (error) { logger.error("Error handling buffered Codex session notification", error); }
+        }
     }
 
     isChildThread(threadId: string): boolean {
@@ -122,7 +130,14 @@ export class CodexSubagentSubscriptions {
 
     private discover(session: SessionSubscription, event: ServerNotification): void {
         if (event.method === "thread/started") {
-            if (session.children.has(event.params.thread.id)) this.rememberParent(session, event.params.thread);
+            const {thread} = event.params;
+            if (session.current.subagentProtocol === "standard" && !session.children.has(thread.id) && thread.id !== session.current.rootSessionId) {
+                const spawn = threadSpawnSource(thread);
+                if (spawn && (spawn.parent_thread_id === session.current.rootSessionId || session.children.has(spawn.parent_thread_id))) {
+                    this.attachChild(session, thread.id);
+                }
+            }
+            if (session.children.has(thread.id)) this.rememberParent(session, thread);
             return;
         }
         if (event.method !== "item/started" && event.method !== "item/completed") {
@@ -153,7 +168,7 @@ export class CodexSubagentSubscriptions {
             if ((event.params as {threadId?: unknown}).threadId !== childSessionId) return;
             this.discover(session, event);
             session.current.observeWorkEnd?.(event);
-            if (session.current.supportsSubagents) session.current.dispatch(event);
+            if (session.current.subagentProtocol !== "hidden") session.current.dispatch(event);
             else session.current.enqueueInteraction(this.rootAttributed(event, session.current.rootSessionId));
         });
         this.registerInteractiveHandlers(session, childSessionId);
@@ -223,7 +238,7 @@ export class CodexSubagentSubscriptions {
         targetSessionId: string,
     ): Promise<string | null> {
         if (targetSessionId === subscription.rootSessionId) return targetSessionId;
-        if (!subscription.supportsSubagents) return subscription.rootSessionId;
+        if (subscription.subagentProtocol === "hidden") return subscription.rootSessionId;
         return await subscription.waitForChildSession(targetSessionId);
     }
 

@@ -1,7 +1,7 @@
 import {describe, expect, it, vi} from "vitest";
 import type {ServerNotification} from "../../app-server";
 import type {AcpClientConnection} from "../../ACPSessionConnection";
-import {CodexEventHandler} from "../../CodexEventHandler";
+import {CodexEventHandler, SessionFailureIds} from "../../CodexEventHandler";
 import {createTestSessionState} from "../acp-test-utils";
 import {AGENT_FILE_CHANGE_REPORT_MAX_DIFF_BYTES} from "../../AgentFileChangeReport";
 
@@ -22,8 +22,7 @@ describe("CodexEventHandler - turn diff events", () => {
             connection,
             sessionState,
             true,
-            "test-epoch",
-            undefined,
+            new SessionFailureIds("test-epoch"),
             undefined,
             collectTurnDiffs,
         );

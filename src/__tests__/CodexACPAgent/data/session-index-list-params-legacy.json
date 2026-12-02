@@ -2,7 +2,7 @@
   "airWithoutSessionIndex": {
     "cursor": "cursor-1",
     "limit": 100,
-    "sortKey": "updated_at",
+    "sortKey": "recency_at",
     "sortDirection": "desc",
     "modelProviders": [],
     "sourceKinds": [
@@ -17,7 +17,7 @@
   "plain": {
     "cursor": "cursor-1",
     "limit": 100,
-    "sortKey": "updated_at",
+    "sortKey": "recency_at",
     "sortDirection": "desc",
     "modelProviders": [],
     "sourceKinds": [

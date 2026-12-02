@@ -31,6 +31,7 @@
   },
   {
     "sessionUpdate": {
+      "background": [],
       "state": "running",
       "sessionUpdate": "state_update"
     }
@@ -57,6 +58,17 @@
     }
   },
   {
+    "sessionUpdate": {
+      "title": "Hello",
+      "_meta": {
+        "lody": {
+          "titleSource": "fallback"
+        }
+      },
+      "sessionUpdate": "session_info_update"
+    }
+  },
+  {
     "codexNotification": "item/started"
   },
   {
@@ -77,18 +89,8 @@
   },
   {
     "sessionUpdate": {
-      "title": "Hello",
-      "_meta": {
-        "lody": {
-          "titleSource": "fallback"
-        }
-      },
-      "sessionUpdate": "session_info_update"
-    }
-  },
-  {
-    "sessionUpdate": {
       "stopReason": "end_turn",
+      "background": [],
       "_meta": {
         "quota": {
           "token_count": null,

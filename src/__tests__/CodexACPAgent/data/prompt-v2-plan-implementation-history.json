@@ -1,0 +1,32 @@
+[
+  {
+    "messageId": "<messageId>",
+    "content": {
+      "text": "Implement the approved plan.",
+      "type": "text"
+    },
+    "sessionUpdate": "user_message_chunk"
+  },
+  {
+    "messageId": "external-user",
+    "content": {
+      "text": "Implement the approved plan.",
+      "type": "text"
+    },
+    "sessionUpdate": "user_message_chunk"
+  },
+  {
+    "messageId": "result",
+    "content": {
+      "text": "Done.",
+      "type": "text"
+    },
+    "_meta": {
+      "lody": {
+        "turnId": "turn-1",
+        "messagePhase": "final_answer"
+      }
+    },
+    "sessionUpdate": "agent_message_chunk"
+  }
+]

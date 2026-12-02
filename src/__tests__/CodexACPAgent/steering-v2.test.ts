@@ -2,6 +2,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {SESSION_STEERING_METHOD} from '../../AcpExtensions';
 import {
     sessionId,
+    titleThreadId,
     connectSession,
     userMessageItem,
     itemStarted,

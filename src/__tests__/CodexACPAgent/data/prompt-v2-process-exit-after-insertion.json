@@ -34,6 +34,7 @@
       },
       {
         "sessionUpdate": {
+          "background": [],
           "state": "running",
           "sessionUpdate": "state_update"
         }
@@ -61,6 +62,17 @@
       },
       {
         "sessionUpdate": {
+          "title": "Hello",
+          "_meta": {
+            "lody": {
+              "titleSource": "fallback"
+            }
+          },
+          "sessionUpdate": "session_info_update"
+        }
+      },
+      {
+        "sessionUpdate": {
           "_meta": {
             "codex": {
               "error": {
@@ -79,6 +91,7 @@
             "message": "Connection to Codex was lost."
           },
           "stopReason": "error",
+          "background": [],
           "_meta": {
             "quota": {
               "token_count": null,
@@ -126,6 +139,7 @@
       },
       {
         "sessionUpdate": {
+          "background": [],
           "state": "running",
           "sessionUpdate": "state_update"
         }
@@ -153,11 +167,23 @@
       },
       {
         "sessionUpdate": {
+          "title": "Hello",
+          "_meta": {
+            "lody": {
+              "titleSource": "fallback"
+            }
+          },
+          "sessionUpdate": "session_info_update"
+        }
+      },
+      {
+        "sessionUpdate": {
           "error": {
             "code": 1001,
             "message": "Connection to Codex was lost."
           },
           "stopReason": "error",
+          "background": [],
           "_meta": {
             "quota": {
               "token_count": null,

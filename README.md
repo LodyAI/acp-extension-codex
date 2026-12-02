@@ -9,21 +9,25 @@ Use [OpenAI Codex](https://github.com/openai/codex) from [Agent Client Protocol]
 ## Features
 
 - ChatGPT, API key, and client-provided custom gateway authentication.
-- Model, reasoning effort, fast mode, approval, and sandbox mode, and configured [Codex permission profile](docs/permission-profiles.md) selection.
-- Concrete recommended model and reasoning-effort values through the opt-in [AIR recommended config values](docs/recommended-config-values-extension.md) capability.
+- Preview and select model, reasoning effort, fast mode, approval, sandbox mode, and configured [Codex permission profiles](docs/permission-profiles.md) through [session options](docs/session-options.md).
+- Concrete recommended model and reasoning-effort values through the opt-in [AIR recommended config values](docs/air-extensions.md#recommended-config-values) capability.
 - Text prompts, embedded context, images, resource links, and additional workspace directories.
-- Shell command, file change, [permission request](docs/permission-extension.md), MCP tool call, terminal output, reasoning, [plan](docs/plans.md), web search, image generation, image view, token usage, and review events.
-- [Native ACP subagent sessions](docs/subagent-sessions.md) (after capability negotiation) with separate child histories and root-routed permissions; a legacy tool-call fallback otherwise.
-- [Background terminal tasks](docs/async-tasks.md) in AIR, with task status and targeted stop support after capability negotiation.
-- Without native subagent negotiation, subagent launches remain standard ACP tool calls with provider-neutral lifecycle data in `_meta.lody.task`; Codex thread details remain available in `_meta.codex`.
-- Session-scoped long-running goals through the provider-neutral [goal extension](docs/goal-extension.md).
+- Shell command, file change, [permission request](docs/air-extensions.md#permission-presentation), MCP tool call, terminal output, reasoning, [plan](docs/plans.md), web search, image generation, image view, token usage, and review events.
+- Compact file changes through the negotiated [AIR diff patch extension](docs/air-extensions.md#diff-patch).
+- For AIR, one tool call shape with each fact in one field, as the [tool call contract](docs/air-extensions.md#tool-call-contract) defines. Other clients keep the earlier fields.
+- [Native ACP subagent sessions](docs/subagent-sessions.md) with separate child histories and permissions. ACP v2 selects the standard route without capability negotiation. Without native subagent negotiation, subagent launches remain standard ACP tool calls with provider-neutral lifecycle data in `_meta.lody.task`; Codex thread details remain available in `_meta.codex`.
+- [Session cursors](docs/session-cursors.md): `cursor_update` positions and `session/fork` at a cursor, plus native ACP session forking through Codex App Server `thread/fork`.
+- Editing a user message in place with [`_session/rewind`](docs/air-extensions.md#session-rewind) for AIR.
+- Acknowledged steering of an active Codex turn through app-server `turn/steer` (`_lody/session/steer`).
+- Read-only session history replay through [`_session/read`](docs/session-read.md), without acquiring the Codex writer lock or opening the session.
+- [Async Codex questions](docs/async-questions.md) as non-blocking form elicitations, with answers steered into the turn that asked them.
+- [Background terminal tasks](docs/background-work.md) with standard ACP v2 state and terminal Stop. ACP v1 retains the Air extension.
+- Session-scoped long-running goals through the provider-neutral [goal extension](docs/goal-extension.md) and [AIR goal extension](docs/air-extensions.md#goal).
 - [MCP Apps](docs/mcp-apps-extension.md) (after capability negotiation): tool calls that declare a `ui://` app carry a small descriptor, and the client loads the app, its resources, and app-visible tool calls through the adapter.
-- A per-turn [agent file-change report](docs/agent-file-change-report.md) after capability negotiation.
-- [Async Codex questions](docs/async-questions.md) as non-blocking form elicitations.
-- Mid-turn input through the [_session/steering extension](docs/steering.md), including an opt-in host-owned idle fallback.
-- Client-provided MCP servers over command-based stdio config and HTTP transport.
-- Native ACP session forking through Codex App Server `thread/fork`.
-- Acknowledged steering of an active Codex turn through app-server `turn/steer`.
+- Typed warnings and errors through the opt-in [AIR session failure extension](docs/air-extensions.md#session-failure).
+- All AIR extensions, capabilities, and `_meta` keys: [AIR extensions](docs/air-extensions.md).
+- A per-turn [agent file-change report](docs/air-extensions.md#agent-file-change-report) after capability negotiation.
+- Client-provided MCP servers over stdio, HTTP, or the existing ACP connection ([MCP-over-ACP](docs/mcp-over-acp.md)).
 - Slash commands: `/status`, `/mcp` (with `/mcp reconnect`), `/skills`, `/goal`, `/review`, `/review-branch`, `/review-commit`, `/compact`, and `/logout`, as well as configured skills.
 
 ## Installation
@@ -54,6 +58,8 @@ The adapter advertises ACP auth methods during initialization. Clients can authe
 - ChatGPT login. Set `NO_BROWSER=1` to hide this method in remote or browserless environments.
 - API key via `CODEX_API_KEY` or `OPENAI_API_KEY`.
 - A custom OpenAI-compatible gateway, when the client opts in to the gateway auth capability.
+
+Clients can [query authentication status](docs/auth-status.md) before starting a session.
 
 ## Lody extensions
 
@@ -139,15 +145,18 @@ See [readme-dev.md](readme-dev.md) for local client configuration, binary packag
 
 ### Subagent sessions
 
-Subagent sessions follow the draft [ACP subagent RFD](https://github.com/agentclientprotocol/agent-client-protocol/pull/1992) and are enabled only after bilateral capability negotiation during `initialize`. Without native negotiation, the subagent lifecycle stays an ordinary ACP tool call.
+Codex subagents are reported as [ACP child sessions](https://agentclientprotocol.com/protocol/v2/subagents). A v1 client opts in with `clientCapabilities.subagents: {}` during `initialize`. A v2 client gets them without negotiation. The adapter announces each child with `subagent_update`, reports delegated tasks as `session_message`, and references children from collaboration tool calls with `session` content. A client can cancel a child's current work with `session/cancel`.
 
-See [docs/subagent-sessions.md](docs/subagent-sessions.md) for the negotiation, lifecycle events, `session/load` reconstruction, and legacy fallback details.
+Air v1 clients can use an older private contract. ACP v2 always uses the standard contract.
+Without either contract, the subagent lifecycle stays an ordinary ACP tool call.
 
-### Background terminal tasks
+See [docs/subagent-sessions.md](docs/subagent-sessions.md) for both contracts, `session/load` replay, and the fallback.
 
-Codex can keep a shell command running after a turn continues. AIR clients can show this work in the Async Tasks panel and stop one command.
+### Background work
 
-See [docs/async-tasks.md](docs/async-tasks.md) for the capability, lifecycle events, and stop request.
+ACP v2 shows detached children and background terminals in the session's `background` list. Clients can stop a listed terminal without cancelling the foreground turn.
+
+See [Background work](docs/background-work.md) for the v2 lifecycle and cancel methods, or [AIR async tasks](docs/air-extensions.md#async-tasks) for the existing AIR extension.
 
 ## License
 
