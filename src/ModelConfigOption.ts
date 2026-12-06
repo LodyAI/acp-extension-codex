@@ -151,9 +151,11 @@ const startupConfigSchema = z.object({
 /** Translate the driving turn before Codex restores a thread or checks its recorded model. */
 export function readStartupModelConfig(meta: unknown): {model?: string; model_reasoning_effort?: string} {
     if (typeof meta !== "object" || meta === null) return {};
-    const lody = (meta as Record<string, unknown>)["lody"];
-    if (typeof lody !== "object" || lody === null) return {};
-    const raw = (lody as Record<string, unknown>)["sessionConfig"];
+    const record = meta as Record<string, unknown>;
+    const lody = record["lody"];
+    const raw = record["ai.lody/session_config"] !== undefined
+        ? record["ai.lody/session_config"]
+        : (typeof lody === "object" && lody !== null ? (lody as Record<string, unknown>)["sessionConfig"] : undefined);
     if (raw === undefined) return {};
     const parsed = startupConfigSchema.safeParse(raw);
     if (!parsed.success) throw RequestError.invalidParams(undefined, "Invalid sessionConfig version 1");

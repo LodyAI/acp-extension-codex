@@ -2942,10 +2942,11 @@ export class CodexAcpServer {
     }
 
     async sessionOptionsV2(params: acpV2.SessionOptionsRequest): Promise<acpV2.SessionOptionsResponse> {
-        const {configOptions} = await this.sessionOptions(params);
+        const {configOptions, _meta} = await this.sessionOptions(params);
         return {
             ...(configOptions && {configOptions: toV2ConfigOptions(configOptions)}),
             availableCommands: toV2AvailableCommands(this.availableCommands.getBuiltinCommands(this.capabilities.airClient)),
+            ...(this.isLodyClient() && _meta ? {_meta} : {}),
         };
     }
 
@@ -4488,16 +4489,30 @@ export class CodexAcpServer {
         };
     }
 
+    private isLodyClient(): boolean {
+        const meta = this.clientCapabilities?._meta;
+        if (typeof meta !== "object" || meta === null || Array.isArray(meta)) {
+            return false;
+        }
+        const record = meta as Record<string, unknown>;
+        if (typeof record["lody"] === "object" && record["lody"] !== null && !Array.isArray(record["lody"])) {
+            return true;
+        }
+        return Object.keys(record).some(key => key.startsWith("ai.lody/"));
+    }
+
     /** Initial v2 configuration and commands for new, resumed, and forked sessions. */
     private createSessionSetupResponseV2(sessionState: SessionState): {
         configOptions?: Array<acpV2.SessionConfigOption>;
         availableCommands?: Array<acpV2.AvailableCommand>;
+        _meta?: Record<string, unknown>;
     } {
-        const {configOptions} = this.createSessionConfigOptionsResponse(sessionState);
+        const {configOptions, _meta} = this.createSessionConfigOptionsResponse(sessionState);
         const commands = this.availableCommands.initialCommands(sessionState);
         return {
             ...(configOptions ? {configOptions: toV2ConfigOptions(configOptions)} : {}),
             ...(commands.length > 0 ? {availableCommands: toV2AvailableCommands(commands)} : {}),
+            ...(this.isLodyClient() && _meta ? {_meta} : {}),
         };
     }
 
