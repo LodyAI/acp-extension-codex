@@ -245,4 +245,48 @@ describe.each([1, 2] as const)("ACP v%s session options", version => {
         }
         expect(start).not.toHaveBeenCalled();
     });
+
+    it("publishes _meta.lody.modelCapabilities to Lody clients and applies startup sessionConfig before thread/resume", async () => {
+        const lodyCapabilities = {_meta: {lody: {elicitation: {version: 1}}}};
+        const {resume} = await connect({
+            v1ClientCapabilities: lodyCapabilities,
+            clientCapabilities: lodyCapabilities,
+        });
+        const expectedModels = {
+            default: {effortValues: ["medium"], fastMode: false},
+            advanced: {effortValues: ["medium", "high"], fastMode: true},
+        };
+
+        const optionsRes = await h.request("session/options", {cwd, additionalDirectories: null, sessionId: null});
+        expect(optionsRes._meta).toEqual({
+            lody: {modelCapabilities: {version: 1, models: expectedModels}},
+        });
+
+        const newRes = await h.request("session/new", {cwd, mcpServers: []});
+        expect(newRes._meta).toEqual({
+            lody: {modelCapabilities: {version: 1, models: expectedModels}},
+        });
+
+        const resumeRes = await h.request("session/resume", {
+            cwd,
+            sessionId,
+            mcpServers: [],
+            _meta: {
+                "ai.lody/session_config": {
+                    version: 1,
+                    modelId: "advanced",
+                    configOptionValues: {reasoning_effort: "high"},
+                },
+            },
+        });
+        expect(resume).toHaveBeenCalledWith(expect.objectContaining({
+            config: expect.objectContaining({
+                model: "advanced",
+                model_reasoning_effort: "high",
+            }),
+        }));
+        expect(resumeRes._meta).toEqual({
+            lody: {modelCapabilities: {version: 1, models: expectedModels}},
+        });
+    });
 });
