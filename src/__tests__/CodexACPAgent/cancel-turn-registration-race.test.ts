@@ -92,6 +92,7 @@ async function startPrompt(): Promise<{
         id: turnId,
         items: [],
         rootTurnId: null,
+        clientTurnId: null,
         itemsView: "notLoaded" as const,
         status: "inProgress" as const,
         error: null,

@@ -18,6 +18,16 @@ const noticeCapabilities: acp.ClientCapabilities = {session: {notices: {}}};
 const airCapabilities = {_meta: {jetbrains: {air: {version: 1, capabilities: ["sessionFailure"]}}}};
 
 describe("session notices", () => {
+    it("keeps provisional thread samples out of the conversation", async () => {
+        const fixture = await createFixture(noticeCapabilities);
+        await sendNotifications(fixture, [{
+            method: "thread/sample/textDelta",
+            params: {requestId: "sample-request", delta: "Provisional sample"},
+        }]);
+
+        expect(fixture.getAcpConnectionDump([])).toBe("");
+    });
+
     it.each([
         ["empty notice capability", noticeCapabilities],
         ["extended notice capability", {session: {notices: {_meta: {future: true}}}}],
@@ -296,7 +306,7 @@ function modelRerouted(threadId: string): ServerNotification {
 }
 
 function createTurn(status: Turn["status"]): Turn {
-    return {id: turnId, rootTurnId: null, items: [], itemsView: "full", status, error: null, startedAt: null, completedAt: null, durationMs: null};
+    return {id: turnId, rootTurnId: null, clientTurnId: null, items: [], itemsView: "full", status, error: null, startedAt: null, completedAt: null, durationMs: null};
 }
 
 function createThread(): Thread {

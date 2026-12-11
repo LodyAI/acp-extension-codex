@@ -594,6 +594,7 @@ describe('Session lifecycle over ACP v2', () => {
     const replayTurns: Thread["turns"] = [{
         id: "turn-1",
         rootTurnId: null,
+        clientTurnId: null,
         itemsView: "full",
         status: "completed",
         error: null,

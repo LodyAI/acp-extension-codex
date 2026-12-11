@@ -56,6 +56,7 @@ export function createTurn(status: TurnStatus, id = turnId): Turn {
         id,
         items: [],
         rootTurnId: null,
+        clientTurnId: null,
         itemsView: "notLoaded",
         status,
         error: null,

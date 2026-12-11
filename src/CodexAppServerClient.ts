@@ -1072,6 +1072,7 @@ export class CodexAppServerClient {
             turn: {
                 id: turnId,
                 rootTurnId: null,
+                clientTurnId: null,
                 items: [],
                 itemsView: "notLoaded",
                 status: "interrupted",

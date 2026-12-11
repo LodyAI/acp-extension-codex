@@ -1598,6 +1598,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
             id,
             items: [],
             rootTurnId: null,
+            clientTurnId: null,
             itemsView: "notLoaded" as const,
             status,
             error: null,
@@ -1993,6 +1994,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
                 id: "turn-id",
                 items: [],
                 rootTurnId: null,
+                clientTurnId: null,
                 itemsView: "notLoaded",
                 status: "completed",
                 error: null,
@@ -4453,6 +4455,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
                 id: "turn-id",
                 items: [],
                 rootTurnId: null,
+                clientTurnId: null,
                 itemsView: "notLoaded",
                 status: "inProgress",
                 error: null,
@@ -4467,6 +4470,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
                 id: turnId,
                 items: [],
                 rootTurnId: null,
+                clientTurnId: null,
                 itemsView: "notLoaded",
                 status: "completed",
                 error: null,
@@ -4489,6 +4493,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
                 id: turnId,
                 items: [],
                 rootTurnId: null,
+                clientTurnId: null,
                 itemsView: "notLoaded",
                 status: "inProgress",
                 error: null,
@@ -4506,6 +4511,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
                 id: "review-turn-id",
                 items: [],
                 rootTurnId: null,
+                clientTurnId: null,
                 itemsView: "notLoaded",
                 status,
                 error: null,
@@ -4704,7 +4710,10 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         await expect(mockFixture.getAcpConnectionDump([])).toMatchFileSnapshot("data/command-status-with-rate-limits.json");
     });
 
-    it ('should refresh the complete rate-limit snapshot for status', async () => {
+    it.each([
+        {unit: "credit" as const, used: "8000", limit: "25000", expected: "8,000 of 25,000 credits"},
+        {unit: "usd" as const, used: "8.125", limit: "25.50", expected: "$8.125 of $25.50"},
+    ])('should refresh the complete rate-limit snapshot for status ($unit)', async ({unit, used, limit, expected}) => {
         const {mockFixture, sessionState} = setupPromptFixture();
         vi.spyOn(mockFixture.getCodexAcpClient(), "getRateLimits").mockResolvedValue({
             ordinaryUsageAllowed: null,
@@ -4715,8 +4724,9 @@ describe('ACP server test', { timeout: 40_000 }, () => {
                 secondary: {usedPercent: 25, resetsAt: null, windowDurationMins: 10080},
                 credits: {hasCredits: false, unlimited: false, balance: "0"},
                 individualLimit: {
-                    limit: "25000",
-                    used: "8000",
+                    unit,
+                    limit,
+                    used,
                     remainingPercent: 72,
                     resetsAt: Date.UTC(2026, 8, 30, 12) / 1000,
                 },
@@ -4741,7 +4751,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         expect(dump).toContain("**Codex Weekly limit:** 75% left");
         expect(dump).toContain("**Codex Credits:** 0");
         expect(dump).toContain(
-            "**Codex individual spend limit:** 72% left (8,000 of 25,000 credits used; resets Sep 30)",
+            `**Codex individual spend limit:** 72% left (${expected} used; resets Sep 30)`,
         );
     });
 

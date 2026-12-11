@@ -11,6 +11,7 @@ function createTurn(id: string, status: "inProgress" | "completed" | "interrupte
         id,
         items: [],
         rootTurnId: null,
+        clientTurnId: null,
         itemsView: "notLoaded" as const,
         status,
         error: null,
