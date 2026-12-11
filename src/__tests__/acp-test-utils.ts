@@ -556,7 +556,8 @@ export function setupPromptTestSession(sessionOverrides?: Partial<SessionState>)
 export function mockPromptTurn(fixture: CodexMockTestFixture, sessionId: string) {
     const codexAppServerClient = fixture.getCodexAppServerClient();
     const turn: Turn = {
-        id: "turn-id", items: [], rootTurnId: null, itemsView: "notLoaded", status: "inProgress",
+        id: "turn-id", items: [], rootTurnId: null,
+        clientTurnId: null, itemsView: "notLoaded", status: "inProgress",
         error: null, startedAt: null, completedAt: null, durationMs: null,
     };
     const turnStartSpy = vi.spyOn(codexAppServerClient, "turnStart").mockResolvedValue({turn});

@@ -159,6 +159,7 @@ describe('baseline tracker installed before thread/resume, so an auto-started go
         const replayedTurn: Thread["turns"][number] = {
             id: "replayed-turn",
             rootTurnId: null,
+            clientTurnId: null,
             itemsView: "full",
             status: "completed",
             error: null,

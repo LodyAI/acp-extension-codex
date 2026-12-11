@@ -66,6 +66,7 @@ const reviewReplayTurns: Thread["turns"] = [
     {
         id: T_ID,
         rootTurnId: null,
+        clientTurnId: null,
         itemsView: "full",
         status: "interrupted",
         error: null,
@@ -85,6 +86,7 @@ const reviewReplayTurns: Thread["turns"] = [
     {
         id: P_ID,
         rootTurnId: null,
+        clientTurnId: null,
         itemsView: "full",
         status: "completed",
         error: null,
@@ -109,6 +111,7 @@ const reviewReplayTurns: Thread["turns"] = [
     {
         id: T2_ID,
         rootTurnId: null,
+        clientTurnId: null,
         itemsView: "full",
         status: "completed",
         error: null,
@@ -137,6 +140,7 @@ const reviewReplayTurns: Thread["turns"] = [
     {
         id: P2_ID,
         rootTurnId: null,
+        clientTurnId: null,
         itemsView: "full",
         status: "completed",
         error: null,
@@ -495,6 +499,7 @@ describe('resume replay of Codex file citations', () => {
     const citationTurns: Thread["turns"] = [{
         id: T2_ID,
         rootTurnId: null,
+        clientTurnId: null,
         itemsView: "full",
         status: "completed",
         error: null,
@@ -571,6 +576,7 @@ describe('resume replay of async question answers', () => {
     const answerTurns: Thread["turns"] = [{
         id: T2_ID,
         rootTurnId: null,
+        clientTurnId: null,
         itemsView: "full",
         status: "completed",
         error: null,

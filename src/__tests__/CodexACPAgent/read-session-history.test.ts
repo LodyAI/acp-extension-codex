@@ -128,7 +128,8 @@ function createHistoryThread(): Thread {
         name: "Imported conversation",
         turns: [{
             id: "turn-1",
-            rootTurnId: null, itemsView: "full",
+            rootTurnId: null,
+            clientTurnId: null, itemsView: "full",
             status: "completed",
             error: null,
             startedAt: null,

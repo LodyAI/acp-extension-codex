@@ -65,6 +65,7 @@
           }
         ],
         "rootTurnId": null,
+        "clientTurnId": null,
         "itemsView": "full",
         "status": "completed",
         "error": null,
@@ -99,6 +100,7 @@
           }
         ],
         "rootTurnId": null,
+        "clientTurnId": null,
         "itemsView": "full",
         "status": "completed",
         "error": null,
@@ -133,6 +135,7 @@
           }
         ],
         "rootTurnId": null,
+        "clientTurnId": null,
         "itemsView": "full",
         "status": "completed",
         "error": null,

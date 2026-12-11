@@ -46,7 +46,8 @@ function threadWith(items: ThreadItem[]): Thread {
         path: null, cwd: "/repo", cliVersion: "0.0.0", source: "cli", threadSource: null, originator: null,
         agentNickname: null, agentRole: null, gitInfo: null, name: "Apps",
         turns: [{
-            id: "turn-1", rootTurnId: null, itemsView: "full", status: "completed", error: null,
+            id: "turn-1", rootTurnId: null,
+            clientTurnId: null, itemsView: "full", status: "completed", error: null,
             startedAt: null, completedAt: null, durationMs: null, items,
         }],
     };

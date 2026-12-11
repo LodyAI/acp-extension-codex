@@ -142,6 +142,7 @@ describe("CodexACPAgent - loadSession", () => {
             turns: [{
                 id: `turn-${id}`,
                 rootTurnId: null,
+                clientTurnId: null,
                 itemsView: "full",
                 status: "completed",
                 error: null,
@@ -229,6 +230,7 @@ describe("CodexACPAgent - loadSession", () => {
         child.turns.push({
             id: "turn-child-history-2",
             rootTurnId: firstChildTurn.rootTurnId,
+            clientTurnId: null,
             itemsView: firstChildTurn.itemsView,
             status: firstChildTurn.status,
             error: firstChildTurn.error,
@@ -316,6 +318,7 @@ describe("CodexACPAgent - loadSession", () => {
         const turn = (id: string, items: Thread["turns"][number]["items"]): Thread["turns"][number] => ({
             id,
             rootTurnId: null,
+            clientTurnId: null,
             itemsView: "full",
             status: "completed",
             error: null,
@@ -464,6 +467,7 @@ describe("CodexACPAgent - loadSession", () => {
         const turn = (id: string, items: Thread["turns"][number]["items"]): Thread["turns"][number] => ({
             id,
             rootTurnId: null,
+            clientTurnId: null,
             itemsView: "full",
             status: "completed",
             error: null,
@@ -656,6 +660,7 @@ describe("CodexACPAgent - loadSession", () => {
                 {
                     id: "turn-1",
                     rootTurnId: null,
+                    clientTurnId: null,
                     itemsView: "full",
                     status: "completed",
                     error: null,
@@ -1114,7 +1119,8 @@ describe("CodexACPAgent - loadSession", () => {
                 turns: [
                     {
                         id: "turn-1",
-                        rootTurnId: null, itemsView: "full",
+                        rootTurnId: null,
+                        clientTurnId: null, itemsView: "full",
                         status: "completed",
                         error: null,
                         startedAt: null,

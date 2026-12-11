@@ -351,6 +351,7 @@ function turn(
         id,
         items: [],
         rootTurnId: null,
+        clientTurnId: null,
         itemsView: "notLoaded" as const,
         status,
         error: turnError,

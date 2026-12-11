@@ -251,6 +251,7 @@ describe("CodexEventHandler - plan events", () => {
                         id: "turn-1",
                         items: [],
                         rootTurnId: null,
+                        clientTurnId: null,
                         itemsView: "notLoaded",
                         status,
                         error: null,

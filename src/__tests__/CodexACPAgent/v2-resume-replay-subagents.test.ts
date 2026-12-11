@@ -61,6 +61,7 @@ const rootTurns: Thread["turns"] = [
     {
         id: "root-turn-1",
         rootTurnId: null,
+        clientTurnId: null,
         itemsView: "full",
         status: "completed",
         error: null,
@@ -79,6 +80,7 @@ const childTurns: Thread["turns"] = [
     {
         id: "child-turn-1",
         rootTurnId: null,
+        clientTurnId: null,
         itemsView: "full",
         status: "completed",
         error: null,
@@ -285,6 +287,7 @@ describe('ACP v2 resume replay: native subagent history (nativeSubagentSessions 
         const turn = (id: string, items: Thread["turns"][number]["items"]): Thread["turns"][number] => ({
             id,
             rootTurnId: null,
+            clientTurnId: null,
             itemsView: "full",
             status: "completed",
             error: null,

@@ -10,39 +10,7 @@ import {
     deferred,
 } from "../acp-test-utils";
 
-type TurnCompletion = {
-    threadId: string;
-    turn: {
-        id: string;
-        items: never[];
-        rootTurnId: null;
-        itemsView: "notLoaded";
-        status: "completed" | "failed";
-        error: null | {
-            message: string;
-            codexErrorInfo: "serverOverloaded";
-            additionalDetails: string | null;
-            misalignment: null;
-        };
-        startedAt: null;
-        completedAt: null;
-        durationMs: null;
-    };
-};
-
-type TurnStartResponse = {
-    turn: {
-        id: string;
-        items: never[];
-        rootTurnId: null;
-        itemsView: "notLoaded";
-        status: "inProgress";
-        error: null;
-        startedAt: null;
-        completedAt: null;
-        durationMs: null;
-    };
-};
+import type {TurnCompletedNotification as TurnCompletion, TurnStartResponse} from "../../app-server/v2";
 
 describe("CodexACPAgent - plan review", () => {
     let fixture: CodexMockTestFixture;
@@ -90,6 +58,7 @@ describe("CodexACPAgent - plan review", () => {
                     id: "plan-turn",
                     items: [],
                     rootTurnId: null,
+                    clientTurnId: null,
                     itemsView: "notLoaded",
                     status: "inProgress",
                     error: null,
@@ -103,6 +72,7 @@ describe("CodexACPAgent - plan review", () => {
                     id: "implementation-turn",
                     items: [],
                     rootTurnId: null,
+                    clientTurnId: null,
                     itemsView: "notLoaded",
                     status: "inProgress",
                     error: null,
@@ -150,6 +120,7 @@ describe("CodexACPAgent - plan review", () => {
                 id: "plan-turn",
                 items: [],
                 rootTurnId: null,
+                clientTurnId: null,
                 itemsView: "notLoaded",
                 status: "completed",
                 error: null,
@@ -264,6 +235,7 @@ describe("CodexACPAgent - plan review", () => {
                 id: "implementation-turn",
                 items: [],
                 rootTurnId: null,
+                clientTurnId: null,
                 itemsView: "notLoaded",
                 status: "completed",
                 error: null,
@@ -412,6 +384,7 @@ describe("CodexACPAgent - plan review", () => {
                 id: "implementation-turn",
                 items: [],
                 rootTurnId: null,
+                clientTurnId: null,
                 itemsView: "notLoaded",
                 status: "completed",
                 error: null,
@@ -460,6 +433,7 @@ describe("CodexACPAgent - plan review", () => {
                 id: "implementation-turn",
                 items: [],
                 rootTurnId: null,
+                clientTurnId: null,
                 itemsView: "notLoaded",
                 status: "failed",
                 error: implementationError,
@@ -522,6 +496,7 @@ describe("CodexACPAgent - plan review", () => {
                 id: "implementation-turn",
                 items: [],
                 rootTurnId: null,
+                clientTurnId: null,
                 itemsView: "notLoaded",
                 status: "inProgress",
                 error: null,
@@ -536,6 +511,7 @@ describe("CodexACPAgent - plan review", () => {
                 id: "implementation-turn",
                 items: [],
                 rootTurnId: null,
+                clientTurnId: null,
                 itemsView: "notLoaded",
                 status: "completed",
                 error: null,
