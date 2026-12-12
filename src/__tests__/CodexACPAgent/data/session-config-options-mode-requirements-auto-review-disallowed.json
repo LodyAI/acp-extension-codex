@@ -1,0 +1,87 @@
+{
+  "modes": {
+    "availableModes": [
+      {
+        "id": "read-only",
+        "name": "Read-only",
+        "description": "Requires approval to edit files and run commands.",
+        "_meta": {
+          "kind": "standard"
+        }
+      },
+      {
+        "id": "agent",
+        "name": "Agent",
+        "description": "Read and edit files, and run commands.",
+        "_meta": {
+          "kind": "standard"
+        }
+      },
+      {
+        "id": "agent-full-access",
+        "name": "Agent (full access)",
+        "description": "Codex can edit files outside this workspace and run commands with network access. Exercise caution when using.",
+        "_meta": {
+          "kind": "full_access"
+        }
+      },
+      {
+        "id": "permission-profile:team-default",
+        "name": "team-default",
+        "description": "Use the team-default Codex permission profile."
+      }
+    ],
+    "currentModeId": "agent"
+  },
+  "modeOption": {
+    "id": "mode",
+    "name": "Mode",
+    "description": "Approval and sandboxing preset for the session",
+    "category": "mode",
+    "type": "select",
+    "currentValue": "agent",
+    "options": [
+      {
+        "group": "sandbox-modes",
+        "name": "Sandbox Modes",
+        "options": [
+          {
+            "value": "read-only",
+            "name": "Read-only",
+            "description": "Requires approval to edit files and run commands.",
+            "_meta": {
+              "kind": "standard"
+            }
+          },
+          {
+            "value": "agent",
+            "name": "Agent",
+            "description": "Read and edit files, and run commands.",
+            "_meta": {
+              "kind": "standard"
+            }
+          },
+          {
+            "value": "agent-full-access",
+            "name": "Agent (full access)",
+            "description": "Codex can edit files outside this workspace and run commands with network access. Exercise caution when using.",
+            "_meta": {
+              "kind": "full_access"
+            }
+          }
+        ]
+      },
+      {
+        "group": "permission-profiles",
+        "name": "Permission Profiles",
+        "options": [
+          {
+            "value": "permission-profile:team-default",
+            "name": "team-default",
+            "description": "Use the team-default Codex permission profile."
+          }
+        ]
+      }
+    ]
+  }
+}

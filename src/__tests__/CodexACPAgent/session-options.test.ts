@@ -1,13 +1,24 @@
-import {afterEach, describe, expect, it, vi} from "vitest";
+import {afterEach, describe, expect, it, onTestFinished, vi} from "vitest";
 import {LODY_PLAN_MODE_CONFIG_ID} from "../../CollaborationModeConfig";
+import {OPENAI_PROVIDER_ID} from "../../CodexAcpClient";
 import {createTestModel} from "../acp-test-utils";
 import {codexResponse, connectSession, createThread, cwd, sessionId, type PromptSession} from "./v2-prompt-harness";
+
+vi.mock("../../ModelCatalog", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../../ModelCatalog")>(),
+    // The model list test reads the options of the session, not the catalog of the app-server.
+    readBundledModelCatalog: vi.fn(async () => ({models: []})),
+}));
 
 const models = [
     createTestModel({id: "default"}),
     createTestModel({id: "advanced", isDefault: false, additionalSpeedTiers: ["fast"], supportedReasoningEfforts: [
         {reasoningEffort: "medium", description: "Balanced"},
         {reasoningEffort: "high", description: "Thorough"},
+    ]}),
+    createTestModel({id: "ultra", isDefault: false, serviceTiers: [
+        {id: "priority", name: "Fast", description: "Faster responses"},
+        {id: "ultrafast", name: "Ultrafast", description: "The fastest available responses for latency-sensitive work."},
     ]}),
 ];
 
@@ -73,6 +84,25 @@ describe.each([1, 2] as const)("ACP v%s session options", version => {
         expect(restored.configOptions).toEqual(active.configOptions);
     });
 
+    it("previews a new session on the default model of a model list, as session/new starts it", async () => {
+        // Codex's default model is listed, but not first.
+        vi.stubGlobal("fetch", vi.fn(async () => Response.json({object: "list", x_air: {v: 1}, data: [
+            {id: "vendor/advanced", object: "model", x_air: {v: 1, key: "advanced", behavesAs: "advanced"}},
+            {id: "default", object: "model", x_air: {v: 1, key: "default"}},
+        ]}, {headers: {"X-Air-Model-List-Revision": "1"}})));
+        onTestFinished(() => void vi.unstubAllGlobals());
+        await connect();
+        await h.request("providers/set", {
+            providerId: OPENAI_PROVIDER_ID, apiType: "openai", baseUrl: "https://gateway.example/v1/", headers: {},
+        });
+
+        const fresh = await h.request("session/options", {cwd});
+        const created = await h.request("session/new", {cwd, mcpServers: []});
+
+        expect(fresh.configOptions).toContainEqual(expect.objectContaining({[idKey]: "model", currentValue: "vendor/advanced"}));
+        expect(fresh.configOptions).toEqual(created.configOptions);
+    });
+
     it("returns Resource not found for an unknown session", async () => {
         await connect();
         h.setCodexResponse("thread/read", async () => { throw new Error("no rollout found for thread id missing"); });
@@ -81,6 +111,10 @@ describe.each([1, 2] as const)("ACP v%s session options", version => {
 
     it("retains a live model with its effective effort while the catalog offers it", async () => {
         await connect();
+        const efforts = models[1]!.supportedReasoningEfforts;
+        h.setCodexResponse("model/list", async () => ({
+            data: [{...models[0]!, supportedReasoningEfforts: efforts}, models[1]], nextCursor: null,
+        }));
         h.setCodexResponse("thread/start", async () => ({
             ...codexResponse("thread/start") as object, model: "default", reasoningEffort: "high",
         }));
@@ -101,21 +135,38 @@ describe.each([1, 2] as const)("ACP v%s session options", version => {
         expect((await h.request("session/resume", {cwd, sessionId, mcpServers: []})).configOptions).toEqual(preview.configOptions);
     });
 
-    it("retains the selected speed across a resume while the model hides it", async () => {
+    it("gives a restored thread the default effort of its model when the model lacks the saved effort", async () => {
         await connect();
-        const enabled = version === 1 ? "on" : true;
+        // `default` offers only `medium`.
+        const saved = {model: "default", reasoningEffort: "high"};
+        h.setCodexResponse("thread/read", async () => ({thread: {
+            ...createThread(), ...saved, status: {type: "active", activeFlags: []},
+        }}));
+        h.setCodexResponse("thread/resume", async () => ({...codexResponse("thread/resume") as object, ...saved}));
+
+        const restored = await h.request("session/resume", {cwd, sessionId, mcpServers: []});
+
+        expect(restored.configOptions).toContainEqual(expect.objectContaining({[idKey]: "reasoning_effort", currentValue: "medium"}));
+        expect((await h.request("session/options", {cwd, sessionId})).configOptions).toEqual(restored.configOptions);
+    });
+
+    it.each([
+        {model: "advanced", tier: "fast", initialValue: version === 1 ? "on" : true, expectedValue: version === 1 ? "on" : true},
+        {model: "ultra", tier: "ultrafast", initialValue: "ultrafast", expectedValue: "ultrafast"},
+    ])("retains the selected $tier speed tier across a resume while the model hides it", async ({model, initialValue, expectedValue}) => {
+        await connect();
         await h.request("session/new", {
-            cwd, mcpServers: [], configOptions: [idValue("model", "advanced"), version === 1
-                ? idValue("fast-mode", "on") : {configId: "fast-mode", type: "boolean", value: true}],
+            cwd, mcpServers: [], configOptions: [idValue("model", model), typeof initialValue === "boolean"
+                ? {configId: "fast-mode", type: "boolean", value: initialValue} : idValue("fast-mode", initialValue)],
         });
         const setModel = (model: string) => h.request("session/set_config_option", {sessionId, ...idValue("model", model)});
         await setModel("default");
         const resumed = await h.request("session/resume", {cwd, sessionId, mcpServers: []});
         expect(resumed.configOptions).not.toContainEqual(expect.objectContaining({[idKey]: "fast-mode"}));
-        const switched = await setModel("advanced");
-        const fast = expect.objectContaining({[idKey]: "fast-mode", currentValue: enabled});
-        expect(switched.configOptions).toContainEqual(fast);
-        expect((await h.request("session/resume", {cwd, sessionId, mcpServers: []})).configOptions).toContainEqual(fast);
+        const switched = await setModel(model);
+        const selected = expect.objectContaining({[idKey]: "fast-mode", currentValue: expectedValue});
+        expect(switched.configOptions).toContainEqual(selected);
+        expect((await h.request("session/resume", {cwd, sessionId, mcpServers: []})).configOptions).toContainEqual(selected);
     });
 
     it("resolves workspace settings and returns boolean options to a capable client", async () => {
@@ -147,6 +198,43 @@ describe.each([1, 2] as const)("ACP v%s session options", version => {
         expect(standard.configOptions).toContainEqual(expect.objectContaining({[idKey]: "fast-mode", currentValue: false}));
     });
 
+    it("offers Ultrafast in the Speed select and switches between tiers cleanly", async () => {
+        await connect({v1ClientCapabilities: {session: {configOptions: {boolean: {}}}}});
+        const speedSelect = (currentValue: "off" | "fast" | "ultrafast") => expect.arrayContaining([
+            expect.objectContaining({
+                [idKey]: "fast-mode", type: "select", currentValue, category: "speed", name: "Speed",
+                options: expect.arrayContaining([
+                    expect.objectContaining({value: "off", name: "Standard"}),
+                    expect.objectContaining({value: "fast", name: "Fast"}),
+                    expect.objectContaining({
+                        value: "ultrafast", name: "Ultrafast",
+                        description: "The fastest available responses for latency-sensitive work.",
+                    }),
+                ]),
+            }),
+        ]);
+        const config = {model: "ultra", service_tier: "ultrafast"};
+        h.setCodexResponse("config/read", async () => ({config}));
+        expect((await h.request("session/options", {cwd})).configOptions).toEqual(speedSelect("ultrafast"));
+        h.setCodexResponse("config/read", async () => ({config: {...config, features: {ultrafast_mode: false}}}));
+        expect((await h.request("session/options", {cwd})).configOptions).toEqual(speedSelect("off"));
+
+        const created = await h.request("session/new", {
+            cwd, mcpServers: [], configOptions: [
+                idValue("model", "ultra"), idValue("fast-mode", "ultrafast"),
+            ],
+        });
+        expect(created.configOptions).toEqual(speedSelect("ultrafast"));
+        const set = (value: "off" | "fast" | "ultrafast") =>
+            h.request("session/set_config_option", {sessionId, ...idValue("fast-mode", value)});
+        expect((await set("fast")).configOptions).toEqual(speedSelect("fast"));
+        expect((await set("ultrafast")).configOptions).toEqual(speedSelect("ultrafast"));
+        expect((await set("off")).configOptions).toEqual(speedSelect("off"));
+
+        const fastOnly = await h.request("session/set_config_option", {sessionId, ...idValue("model", "advanced")});
+        expect(fastOnly.configOptions).toContainEqual(expect.objectContaining({[idKey]: "fast-mode", type: "boolean"}));
+    });
+
     it("previews the unnamed mode selected by a sandbox override over a configured permission profile", async () => {
         await connect({codexConfig: {sandbox_mode: "read-only"}});
         h.setCodexResponse("config/read", async () => ({config: {default_permissions: "dev"}}));
@@ -157,27 +245,27 @@ describe.each([1, 2] as const)("ACP v%s session options", version => {
         expect(preview.configOptions).toEqual(setup.configOptions);
     });
 
-    it("uses inherited workspace trust and preserves higher-priority values", async () => {
+    it.each([
+        {trust: "trusted", disabledReason: null, model: "advanced", fast: true},
+        {trust: "untrusted", disabledReason: `${cwd} is marked as untrusted in the effective configuration.`, model: "default", fast: false},
+        {trust: "unset", disabledReason: `To load project-local config, add ${cwd} as a trusted project in config.toml.`, model: "advanced", fast: true},
+        {trust: "disabled for another reason", disabledReason: "Project settings disabled by policy.", model: "default", fast: false},
+    ])("previews the effective project layer when inherited trust is $trust", async ({disabledReason, model, fast}) => {
         await connect();
-        const config = {model: "default", model_reasoning_effort: "high"};
-        const disabled = (directory: string, trustRoot: string, model: string) => ({
-            name: {type: "project", dotCodexFolder: directory + "/.codex"},
-            disabledReason: `${trustRoot} is marked as untrusted in the effective configuration.`,
-            config: {model, model_reasoning_effort: "medium", service_tier: "priority"},
-        });
-        h.setCodexResponse("config/read", async () => ({config, layers: [
+        h.setCodexResponse("model/list", async () => ({data: [
+            {...models[1], id: "default", model: "default", isDefault: true}, models[1],
+        ], nextCursor: null}));
+        h.setCodexResponse("config/read", async () => ({config: {model: "default"}, layers: [
             {name: {type: "sessionFlags"}, config: {model_reasoning_effort: "high"}},
-            disabled(cwd + "/sub", cwd, "advanced"), disabled("/parent-project", "/parent-project", "default"),
+            {name: {type: "project", dotCodexFolder: cwd + "/sub/.codex"}, disabledReason,
+                config: {model: "advanced", model_reasoning_effort: "medium", service_tier: "priority"}},
         ]}));
-        const request = {cwd: cwd + "/sub/child"};
-        const preview = await h.request("session/options", {...request, additionalDirectories: [cwd]});
+        const preview = await h.request("session/options", {cwd: cwd + "/sub/child", additionalDirectories: [cwd]});
         expect(preview.configOptions).toEqual(expect.arrayContaining([
-            expect.objectContaining({[idKey]: "model", currentValue: "advanced"}),
+            expect.objectContaining({[idKey]: "model", currentValue: model}),
             expect.objectContaining({[idKey]: "reasoning_effort", currentValue: "high"}),
-            expect.objectContaining({[idKey]: "fast-mode", currentValue: version === 1 ? "on" : true}),
+            expect.objectContaining({[idKey]: "fast-mode", currentValue: version === 2 ? fast : fast ? "on" : "off"}),
         ]));
-        expect((await h.request("session/options", request)).configOptions)
-            .toContainEqual(expect.objectContaining({[idKey]: "model", currentValue: "default"}));
     });
 
     it.each([false, true])("reports an archived thread with separate archive support %s", async indexed => {
@@ -255,6 +343,7 @@ describe.each([1, 2] as const)("ACP v%s session options", version => {
         const expectedModels = {
             default: {effortValues: ["medium"], fastMode: false},
             advanced: {effortValues: ["medium", "high"], fastMode: true},
+            ultra: {effortValues: ["medium"], fastMode: true, speedTiers: ["fast", "ultrafast"]},
         };
 
         const optionsRes = await h.request("session/options", {cwd, additionalDirectories: null, sessionId: null});

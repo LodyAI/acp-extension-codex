@@ -1,0 +1,65 @@
+{
+  "modes": {
+    "availableModes": [
+      {
+        "id": "read-only",
+        "name": "Read-only",
+        "description": "Requires approval to edit files and run commands.",
+        "_meta": {
+          "kind": "standard"
+        }
+      },
+      {
+        "id": "agent",
+        "name": "Agent",
+        "description": "Read and edit files, and run commands.",
+        "_meta": {
+          "kind": "standard"
+        }
+      },
+      {
+        "id": "agent-auto-review",
+        "name": "Agent (auto review)",
+        "description": "Read and edit files, and run commands. Approval requests are reviewed automatically by a Codex subagent.",
+        "_meta": {
+          "kind": "auto_review"
+        }
+      }
+    ],
+    "currentModeId": "agent"
+  },
+  "modeOption": {
+    "id": "mode",
+    "name": "Mode",
+    "description": "Approval and sandboxing preset for the session",
+    "category": "mode",
+    "type": "select",
+    "currentValue": "agent",
+    "options": [
+      {
+        "value": "read-only",
+        "name": "Read-only",
+        "description": "Requires approval to edit files and run commands.",
+        "_meta": {
+          "kind": "standard"
+        }
+      },
+      {
+        "value": "agent",
+        "name": "Agent",
+        "description": "Read and edit files, and run commands.",
+        "_meta": {
+          "kind": "standard"
+        }
+      },
+      {
+        "value": "agent-auto-review",
+        "name": "Agent (auto review)",
+        "description": "Read and edit files, and run commands. Approval requests are reviewed automatically by a Codex subagent.",
+        "_meta": {
+          "kind": "auto_review"
+        }
+      }
+    ]
+  }
+}

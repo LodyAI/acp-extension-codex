@@ -15,6 +15,7 @@ import {
     itemStarted,
     itemCompleted,
     turnStarted,
+    tokenUsageUpdated,
     turnCompleted,
     settle,
     stateUpdates,
@@ -130,7 +131,7 @@ describe('session/request_permission over ACP v2', () => {
         await finishTurn();
     });
 
-    it('keeps parallel work running and reports blocked state only when every open item waits', async () => {
+    it('reports blocked state when every foreground item waits, even with a running background terminal', async () => {
         const answers = new Map<string, () => void>();
         const client = await connectSession(2, {
             onRequestPermission: async request => {
@@ -141,6 +142,10 @@ describe('session/request_permission over ACP v2', () => {
         });
         closeClient = () => client.connection.close();
         const {finishTurn} = await startRunningPrompt(client);
+        const terminal = {itemId: "background", processId: "42", command: "sleep 12", cwd};
+        client.setCodexResponse("thread/backgroundTerminals/list", async () => ({data: [terminal], nextCursor: null}));
+        client.emit(itemStarted(commandExecutionItem(terminal.itemId)));
+        client.emit(tokenUsageUpdated());
         client.emit(itemStarted(commandExecutionItem("first")));
         client.emit(itemStarted(commandExecutionItem("second")));
         await settle();
@@ -150,6 +155,8 @@ describe('session/request_permission over ACP v2', () => {
         expect(stateUpdates(client.transcript.slice(start))).toEqual([]);
         const second = client.triggerApproval(CommandExecutionApprovalRequest.method, commandApprovalParams({itemId: "second"}));
         await vi.waitFor(() => expect(answers.has("second")).toBe(true));
+        expect(client.transcript.slice(start)).toContainEqual({sessionUpdate: {sessionUpdate: "state_update",
+            state: "requires_action", background: [{type: "terminal", terminalId: terminal.itemId}]}});
         answers.get("first")!();
         await first;
         client.emit(itemCompleted(commandExecutionItem("first", "completed")));

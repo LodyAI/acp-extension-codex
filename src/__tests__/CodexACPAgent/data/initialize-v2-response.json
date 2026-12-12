@@ -30,6 +30,7 @@
       }
     },
     "providers": {},
+    "quota": {},
     "_meta": {
       "lody": {
         "promptSuggestions": {
@@ -138,7 +139,9 @@
           "sessionFailure",
           "agentFileChangeReport",
           "customInstructions",
-          "recommendedValue"
+          "recommendedValue",
+          "modelList",
+          "knownModels"
         ]
       }
     }

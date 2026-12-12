@@ -88,7 +88,6 @@
         "text": "First answer",
         "type": "text"
       },
-      "_meta": {},
       "sessionUpdate": "agent_message_chunk"
     }
   },
@@ -170,7 +169,6 @@
         "text": "[file.ts](/worktrees/worker/file.ts)",
         "type": "text"
       },
-      "_meta": {},
       "sessionUpdate": "agent_message_chunk"
     }
   },

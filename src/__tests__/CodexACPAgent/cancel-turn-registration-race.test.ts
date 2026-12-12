@@ -91,8 +91,8 @@ async function startPrompt(): Promise<{
     const inProgressTurn = {
         id: turnId,
         items: [],
-        rootTurnId: null,
         clientTurnId: null,
+        rootTurnId: null,
         itemsView: "notLoaded" as const,
         status: "inProgress" as const,
         error: null,

@@ -81,6 +81,7 @@ export const CODEX_STEER_APPLIED_METHOD = LODY_EXTENSION_METHODS.sessionSteerApp
 export const SESSION_STEERING_METHOD = LODY_EXTENSION_METHODS.sessionSteer;
 export const LODY_READ_SESSION_HISTORY_METHOD = LODY_EXTENSION_METHODS.sessionHistoryRead;
 export const LODY_RATE_LIMITS_GET_METHOD = LODY_EXTENSION_METHODS.rateLimitsGet;
+export const PROVIDERS_MODELS_METHOD = "_providers/models";
 
 export const CODEX_LODY_CAPABILITIES = {
     promptSuggestions: {version: 1},

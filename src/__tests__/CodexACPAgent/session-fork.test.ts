@@ -60,6 +60,7 @@ describe("ACP session fork", () => {
             rolloutPath: null,
             modelProvider: "openai",
             currentServiceTier: null,
+            modeRequirements: null,
             additionalDirectories: ["/workspace/extra"],
         });
         expect(threadForkSpy).toHaveBeenCalledWith({
@@ -116,7 +117,7 @@ describe("ACP session fork", () => {
                     fetchAvailableModels: vi.fn(),
                     createCurrentModelId: vi.fn(),
                     getCollaborationMode: vi.fn(),
-                    resolveCursorTurn: vi.fn(),
+                    resolveForkTurn: vi.fn(),
                 },
             ),
         ).rejects.toBe(backfillError);

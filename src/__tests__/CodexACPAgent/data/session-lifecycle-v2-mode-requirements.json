@@ -1,0 +1,34 @@
+{
+  "currentValue": "agent",
+  "options": [
+    {
+      "value": "read-only",
+      "name": "Read-only",
+      "description": "Requires approval to edit files and run commands.",
+      "_meta": {
+        "kind": "standard"
+      }
+    },
+    {
+      "value": "agent",
+      "name": "Agent",
+      "description": "Read and edit files, and run commands.",
+      "_meta": {
+        "kind": "standard"
+      }
+    },
+    {
+      "value": "agent-full-access",
+      "name": "Agent (full access)",
+      "description": "Codex can edit files outside this workspace and run commands with network access. Exercise caution when using.",
+      "_meta": {
+        "kind": "full_access"
+      }
+    }
+  ],
+  "type": "select",
+  "configId": "mode",
+  "name": "Mode",
+  "description": "Approval and sandboxing preset for the session",
+  "category": "mode"
+}

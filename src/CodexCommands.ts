@@ -9,10 +9,11 @@ import type {
     ReviewTarget,
     SkillsListEntry,
     SkillsListParams,
+    SpendControlUnit,
     TurnCompletedNotification,
 } from "./app-server/v2";
 import type {SessionState} from "./CodexAcpServer";
-import {createRateLimitsMap, type RateLimitsMap} from "./RateLimitsMap";
+import type {RateLimitsMap} from "./RateLimitsMap";
 import type {TokenCount} from "./TokenCount";
 import {logger} from "./Logger";
 import {MCP_COMMAND_INPUT_HINT, McpCommand} from "./mcp/McpCommand";
@@ -96,6 +97,7 @@ export class CodexCommands {
         runWithProcessCheck: <T>(operation: () => Promise<T>) => Promise<T>,
         onLogout: LogoutHandler,
         mcpServerSignIn: McpServerSignIn,
+        private readonly readRateLimits: () => Promise<RateLimitsMap>,
     ) {
         this.connection = connection;
         this.codexAcpClient = codexAcpClient;
@@ -414,6 +416,11 @@ export class CodexCommands {
         if (commandName.startsWith("$")) return { handled: false };
 
         const sessionId = sessionState.sessionId;
+        const sendReply = async (text: string) => {
+            if (options.signal?.aborted) return;
+            const session = new ACPSessionConnection(this.connection, sessionId);
+            await session.update(createAgentTextMessageChunk(text));
+        };
         switch (commandName) {
             case "plan": {
                 if (!options.setConfigOption) return {handled: false};
@@ -470,9 +477,8 @@ export class CodexCommands {
                 return { handled: true, turnCompleted, waitForGoalContinuation: false };
             }
             case "status": {
-                await this.refreshRateLimits(sessionState);
-                const message = this.buildStatusMessage(sessionState);
-                await this.sendCommandMessage(message, sessionId);
+                await this.refreshRateLimits(sessionState, options.signal);
+                await sendReply(this.buildStatusMessage(sessionState));
                 return { handled: true };
             }
             case "rename": {
@@ -488,7 +494,7 @@ export class CodexCommands {
             case "logout": {
                 await this.runWithProcessCheck(() => this.codexAcpClient.logout());
                 await this.onLogout();
-                await this.sendCommandMessage("Logged out from Codex account.", sessionId);
+                await sendReply("Logged out from Codex account.");
                 return { handled: true };
             }
             case "skills": {
@@ -501,16 +507,12 @@ export class CodexCommands {
                 const text = lines.length > 0
                     ? ["Available skills:", ...lines].join("\n")
                     : "No skills configured.";
-                await this.sendCommandMessage(text, sessionId);
+                await sendReply(text);
                 return { handled: true };
             }
             case "mcp": {
                 const text = await this.mcpCommand.run(command.rest, sessionState, options.signal);
-                if (text === null) {
-                    return { handled: true };
-                }
-                const session = new ACPSessionConnection(this.connection, sessionId);
-                await session.update(createAgentTextMessageChunk(text));
+                if (text !== null) await sendReply(text);
                 return { handled: true };
             }
             default:
@@ -682,12 +684,10 @@ export class CodexCommands {
         return lines.join("  \n");
     }
 
-    private async refreshRateLimits(sessionState: SessionState): Promise<void> {
+    private async refreshRateLimits(sessionState: SessionState, signal?: AbortSignal): Promise<void> {
         try {
-            const response = await this.runWithProcessCheck(() => this.codexAcpClient.getRateLimits());
-            if (response) {
-                sessionState.rateLimits = createRateLimitsMap(response);
-            }
+            const rates = await this.readRateLimits();
+            if (!signal?.aborted) sessionState.rateLimits = rates;
         } catch (err) {
             logger.error(`Failed to refresh rate limits for session ${sessionState.sessionId}`, err);
         }
@@ -776,14 +776,16 @@ export class CodexCommands {
 
         if (rateLimits.individualLimit) {
             const limit = rateLimits.individualLimit;
-            const used = this.formatSpendAmount(limit.used, limit.unit);
-            const total = this.formatSpendAmount(limit.limit, limit.unit);
+            const unit = limit.unit ?? "credit";
+            const used = this.formatSpendAmount(limit.used, unit);
+            const total = this.formatSpendAmount(limit.limit, unit);
             if (used !== null && total !== null) {
                 const percentLeft = Math.round(Math.min(100, Math.max(0, limit.remainingPercent)));
                 const resetDate = new Date(limit.resetsAt * 1000)
                     .toLocaleDateString("en-US", {month: "short", day: "numeric"});
+                const units = unit === "credit" ? " credits" : "";
                 lines.push(
-                    `**${prefix}individual spend limit:** ${percentLeft}% left (${used} of ${total}${limit.unit === "usd" ? "" : " credits"} used; resets ${resetDate})`,
+                    `**${prefix}individual spend limit:** ${percentLeft}% left (${used} of ${total}${units} used; resets ${resetDate})`,
                 );
             }
         }
@@ -791,7 +793,7 @@ export class CodexCommands {
         return lines;
     }
 
-    private formatSpendAmount(raw: string, unit: "credit" | "usd"): string | null {
+    private formatSpendAmount(raw: string, unit: SpendControlUnit): string | null {
         const trimmed = raw.trim();
         if (trimmed.length === 0) {
             return null;
@@ -800,9 +802,10 @@ export class CodexCommands {
         if (!Number.isFinite(value) || value < 0) {
             return null;
         }
-        return unit === "usd"
-            ? value.toLocaleString("en-US", {style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 6})
-            : Math.round(value).toLocaleString("en-US");
+        if (unit === "usd") {
+            return value.toLocaleString("en-US", {style: "currency", currency: "USD"});
+        }
+        return Math.round(value).toLocaleString("en-US");
     }
 
     private formatWindowLabel(windowDurationMins: number | null): string {

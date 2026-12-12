@@ -236,6 +236,11 @@
               "kind": "add"
             }
           }
+        ],
+        "locations": [
+          {
+            "path": "/test/project/Added.txt"
+          }
         ]
       }
     }

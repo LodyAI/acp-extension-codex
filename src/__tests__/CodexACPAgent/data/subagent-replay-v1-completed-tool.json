@@ -58,7 +58,6 @@
         "type": "text"
       },
       "messageId": "saved",
-      "_meta": {},
       "sessionUpdate": "agent_message_chunk"
     }
   },

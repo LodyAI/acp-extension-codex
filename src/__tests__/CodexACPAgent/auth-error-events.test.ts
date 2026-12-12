@@ -16,7 +16,6 @@ const configuredAuthFailureCases: Array<{
     name: string;
     turnError: ErrorNotification["error"];
     sessionOverrides?: Partial<SessionState>;
-    expectedData: unknown;
 }> = [
     {
         name: "rejected API key",
@@ -30,10 +29,6 @@ const configuredAuthFailureCases: Array<{
             additionalDetails: null,
             misalignment: null,
         },
-        expectedData: {
-            message: "API key was rejected",
-            codexErrorInfo: "unauthorized",
-        },
     },
     {
         name: "usage limit exceeded",
@@ -42,10 +37,6 @@ const configuredAuthFailureCases: Array<{
             codexErrorInfo: "usageLimitExceeded",
             additionalDetails: null,
             misalignment: null,
-        },
-        expectedData: {
-            message: "Usage limits were exceeded",
-            codexErrorInfo: "usageLimitExceeded",
         },
     },
     {
@@ -59,15 +50,6 @@ const configuredAuthFailureCases: Array<{
             },
             additionalDetails: "HTTP status 401",
             misalignment: null,
-        },
-        expectedData: {
-            message: "HTTP status 401",
-            codexErrorInfo: {
-                responseStreamDisconnected: {
-                    httpStatusCode: 401,
-                },
-            },
-            additionalDetails: "HTTP status 401",
         },
     },
 ];
@@ -152,7 +134,8 @@ describe("CodexEventHandler - auth error events", () => {
         expect(updates).toEqual([expect.objectContaining({
             sessionUpdate: "session_info_update", _meta: {codex: {error: expect.objectContaining({message: modelRefusalMessage})}},
         })]);
-        expect(result).toMatchObject({data: {message: modelRefusalMessage, codexErrorInfo: "usageLimitExceeded"}});
+        expect(result).toMatchObject({code: -32003, message: modelRefusalMessage});
+        expect(result).not.toHaveProperty("data.message");
     });
 
     it.each([
@@ -499,9 +482,8 @@ describe("CodexEventHandler - auth error events", () => {
             misalignment: null,
         }, false, typedFailureCapabilities);
 
-        expect(result).toMatchObject({
-            _meta: {jetbrains: {air: {sessionFailure: {category}}}},
-        });
+        const meta = {_meta: {jetbrains: {air: {sessionFailure: {category}}}}};
+        expect(result).toMatchObject(codexErrorInfo === "usageLimitExceeded" ? {code: -32003, data: meta} : meta);
         expect(updates).toEqual([]);
     });
 
@@ -836,7 +818,7 @@ describe("CodexEventHandler - auth error events", () => {
         }, false, typedFailureCapabilities);
 
         expect(result).toMatchObject({
-            _meta: {jetbrains: {air: {sessionFailure: {category: "limit", actions: []}}}},
+            code: -32003, data: {_meta: {jetbrains: {air: {sessionFailure: {category: "limit", actions: []}}}}},
         });
     });
 
@@ -1033,21 +1015,30 @@ describe("CodexEventHandler - auth error events", () => {
     });
 
     it.each(configuredAuthFailureCases)(
-        "returns InternalError with details for $name when auth is configured",
-        async ({turnError, sessionOverrides, expectedData}) => {
+        "returns the ACP failure for $name when auth is configured",
+        async ({turnError, sessionOverrides}) => {
             const {result: error} = await runPromptWithError(createTestSessionState({
                 sessionId: "authenticated-session",
                 account: { type: "apiKey" },
                 ...sessionOverrides,
             }), turnError);
 
-            expect(error).toMatchObject({code: -32603, message: "Internal error", data: expectedData});
+            if (turnError.codexErrorInfo === "usageLimitExceeded") {
+                expect(error).toMatchObject({code: -32003, message: turnError.message});
+            } else {
+                const expectedData = {
+                    message: turnError.additionalDetails ?? turnError.message,
+                    codexErrorInfo: turnError.codexErrorInfo,
+                    ...(turnError.additionalDetails ? {additionalDetails: turnError.additionalDetails} : {}),
+                };
+                expect(error).toMatchObject({code: -32603, message: "Internal error", data: expectedData});
+            }
         },
     );
 });
 
 describe("CodexEventHandler - usage limit text", () => {
-    it("publishes usage-limit metadata and fails the prompt", async () => {
+    it("publishes usage-limit metadata and fails the prompt with Quota exceeded", async () => {
         const {result, updates} = await runPromptWithError(createTestSessionState({
             sessionId: "limited-session",
             account: {type: "apiKey"},
@@ -1058,7 +1049,7 @@ describe("CodexEventHandler - usage limit text", () => {
             misalignment: null,
         });
 
-        expect(result).toMatchObject({data: {message: "Usage limits were exceeded"}});
+        expect(result).toMatchObject({code: -32003, message: "Usage limits were exceeded"});
         expect(JSON.stringify(updates)).toContain("Usage limits were exceeded");
     });
 });
@@ -1192,8 +1183,8 @@ function createTurn(
     return {
         id,
         items: [],
-        rootTurnId: null,
         clientTurnId: null,
+        rootTurnId: null,
         itemsView: "notLoaded" as const,
         status,
         error,

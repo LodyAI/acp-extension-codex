@@ -141,8 +141,8 @@ describe("CodexACPAgent - loadSession", () => {
             name: null,
             turns: [{
                 id: `turn-${id}`,
-                rootTurnId: null,
                 clientTurnId: null,
+                rootTurnId: null,
                 itemsView: "full",
                 status: "completed",
                 error: null,
@@ -229,8 +229,8 @@ describe("CodexACPAgent - loadSession", () => {
         const firstChildTurn = child.turns[0]!;
         child.turns.push({
             id: "turn-child-history-2",
-            rootTurnId: firstChildTurn.rootTurnId,
             clientTurnId: null,
+            rootTurnId: firstChildTurn.rootTurnId,
             itemsView: firstChildTurn.itemsView,
             status: firstChildTurn.status,
             error: firstChildTurn.error,
@@ -317,8 +317,8 @@ describe("CodexACPAgent - loadSession", () => {
         appServer.listModels = vi.fn().mockResolvedValue({data: [model], nextCursor: null});
         const turn = (id: string, items: Thread["turns"][number]["items"]): Thread["turns"][number] => ({
             id,
-            rootTurnId: null,
             clientTurnId: null,
+            rootTurnId: null,
             itemsView: "full",
             status: "completed",
             error: null,
@@ -466,8 +466,8 @@ describe("CodexACPAgent - loadSession", () => {
         appServer.listModels = vi.fn().mockResolvedValue({data: [model], nextCursor: null});
         const turn = (id: string, items: Thread["turns"][number]["items"]): Thread["turns"][number] => ({
             id,
-            rootTurnId: null,
             clientTurnId: null,
+            rootTurnId: null,
             itemsView: "full",
             status: "completed",
             error: null,
@@ -659,8 +659,8 @@ describe("CodexACPAgent - loadSession", () => {
             turns: [
                 {
                     id: "turn-1",
-                    rootTurnId: null,
                     clientTurnId: null,
+                    rootTurnId: null,
                     itemsView: "full",
                     status: "completed",
                     error: null,

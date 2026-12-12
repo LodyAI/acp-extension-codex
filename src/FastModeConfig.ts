@@ -3,8 +3,10 @@ import type * as acp from "@agentclientprotocol/sdk/unstable";
 import type {Model} from "./app-server/v2";
 
 export type CodexSpeedTier = "fast" | "ultrafast";
+export type SpeedTier = CodexSpeedTier;
 
 export const FAST_MODE_CONFIG_ID = "fast-mode";
+export const ULTRAFAST_MODE_CONFIG_ID = "ultrafast-mode";
 export const FAST_MODE_CATEGORY = "speed";
 export const FAST_MODE_ON = "on";
 export const FAST_MODE_OFF = "off";
@@ -109,29 +111,45 @@ export function parseSpeedTierConfigValue(
     return {valid: false};
 }
 
+/** Turning a speed on replaces the other one. Turning it off only clears that speed. */
+export function changeSpeedTier(current: CodexSpeedTier | null, tier: CodexSpeedTier, enabled: boolean): CodexSpeedTier | null {
+    if (enabled) return tier;
+    return current === tier ? null : current;
+}
+
 export function clientSupportsBooleanConfigOptions(clientCapabilities?: acp.ClientCapabilities | null): boolean {
     return clientCapabilities?.session?.configOptions?.boolean != null;
 }
 
 export function createFastModeConfigOption(fastModeEnabled: boolean, useBooleanConfigOption = false): SessionConfigOption {
+    return createToggleSpeedConfigOption(FAST_MODE_CONFIG_ID, "Fast mode", FAST_MODE_DESCRIPTION, fastModeEnabled, useBooleanConfigOption);
+}
+
+function createToggleSpeedConfigOption(
+    id: string,
+    name: string,
+    description: string,
+    enabled: boolean,
+    useBooleanConfigOption: boolean,
+): SessionConfigOption {
     if (useBooleanConfigOption) {
         return {
-            id: FAST_MODE_CONFIG_ID,
-            name: "Fast mode",
-            description: FAST_MODE_DESCRIPTION,
+            id,
+            name,
+            description,
             category: FAST_MODE_CATEGORY,
             type: "boolean",
-            currentValue: fastModeEnabled,
+            currentValue: enabled,
         };
     }
 
     return {
-        id: FAST_MODE_CONFIG_ID,
-        name: "Fast mode",
-        description: FAST_MODE_DESCRIPTION,
+        id,
+        name,
+        description,
         category: FAST_MODE_CATEGORY,
         type: "select",
-        currentValue: fastModeEnabled ? FAST_MODE_ON : FAST_MODE_OFF,
+        currentValue: enabled ? FAST_MODE_ON : FAST_MODE_OFF,
         options: [
             {
                 value: FAST_MODE_OFF,
@@ -141,7 +159,7 @@ export function createFastModeConfigOption(fastModeEnabled: boolean, useBooleanC
             {
                 value: FAST_MODE_ON,
                 name: "On",
-                description: FAST_MODE_DESCRIPTION,
+                description,
             },
         ],
     };

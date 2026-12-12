@@ -2,9 +2,9 @@ import {sanitizeProviderErrorText} from "./ProviderErrorText";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import type * as acpV2 from "@agentclientprotocol/sdk/experimental/v2/unstable";
 import type {ServerNotification} from "./app-server";
-import {CODEX_PROCESS_EXITED_ERROR_CODE} from "./app-server-recovery/AppServerExit";
-import {readableServiceErrorMessage} from "./ServiceErrorMessage";
-import {ResponseError} from "vscode-jsonrpc";
+import {readableServiceErrorMessage, userFacingFailureMessage} from "./ServiceErrorMessage";
+import {ErrorCodes, ResponseError} from "vscode-jsonrpc";
+import {QuotaExceededError} from "./AccountQuota";
 import {createHash} from "node:crypto";
 
 // Keep the derivation stable: changing it would make stored receipts look unused.
@@ -152,15 +152,14 @@ export function toV2IdleState(response: acp.PromptResponse, failure?: acpV2.Erro
     }
 }
 
-/** Opaque request data and process diagnostics are not user-facing failure details. */
+/** The v2 failure of a prompt, with only its {@link userFacingFailureMessage}. */
 export function toV2Failure(error: unknown): acpV2.Error {
-    if (error instanceof acp.RequestError || error instanceof ResponseError) {
-        if (error.code === CODEX_PROCESS_EXITED_ERROR_CODE) {
-            return {code: error.code, message: "Connection to Codex was lost."};
-        }
-        return {code: error.code, message: sanitizeProviderErrorText(readableServiceErrorMessage(error.message))};
+    if (error instanceof QuotaExceededError) {
+        const acpError = error.toAcpError();
+        return {...acpError, message: sanitizeProviderErrorText(acpError.message)};
     }
-    return {code: -32603, message: "Codex encountered an internal error."};
+    const code = error instanceof acp.RequestError || error instanceof ResponseError ? error.code : ErrorCodes.InternalError;
+    return {code, message: sanitizeProviderErrorText(readableServiceErrorMessage(userFacingFailureMessage(error)))};
 }
 
 /**

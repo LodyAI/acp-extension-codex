@@ -1,7 +1,7 @@
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import {createCodexMockTestFixture, createTestModel, mockPromptTurn} from "../acp-test-utils";
 import {afterEach, describe, expect, it, vi} from "vitest";
-import {AgentMode, MODE_CONFIG_ID} from "../../AgentMode";
+import {AgentMode, MODE_CONFIG_ID, type ModeRequirements} from "../../AgentMode";
 import {
     MODEL_CONFIG_ID,
     REASONING_EFFORT_CONFIG_ID,
@@ -48,6 +48,7 @@ async function createSession(
         activePermissionProfileId?: string | null;
         approvalPolicy?: "on-request" | "never";
         approvalsReviewer?: "user" | "auto_review";
+        modeRequirements?: ModeRequirements | null;
     } = {},
 ) {
     const {
@@ -57,6 +58,7 @@ async function createSession(
         activePermissionProfileId = null,
         approvalPolicy = "on-request",
         approvalsReviewer = "user",
+        modeRequirements = null,
     } = options;
     const fixture = createCodexMockTestFixture();
     const codexAcpAgent = fixture.getCodexAcpAgent();
@@ -74,6 +76,7 @@ async function createSession(
         approvalPolicy,
         approvalsReviewer,
         permissionProfiles,
+        modeRequirements,
     });
 
     if (clientCapabilities) {
@@ -292,6 +295,41 @@ describe("Session config options", () => {
         expect(response.modes?.currentModeId).toBe(expectedMode);
     });
 
+    it.each([
+        {name: "auto-review-disallowed", modeRequirements: {allowedApprovalsReviewers: ["user"]}},
+        {name: "never-disallowed", modeRequirements: {allowedApprovalPolicies: ["on-request"]}},
+        {name: "read-only-sandbox", modeRequirements: {allowedSandboxModes: ["read-only"]}},
+        {name: "nothing-allowed", modeRequirements: {allowedApprovalPolicies: ["untrusted"]}},
+    ] satisfies Array<{name: string, modeRequirements: ModeRequirements}>)(
+        "offers only the modes that managed requirements allow: $name",
+        async ({name, modeRequirements}) => {
+            vi.stubEnv("INITIAL_AGENT_MODE", undefined);
+            const {fast} = buildModels();
+            const {response} = await createSession("fast-model[medium]", [fast], {
+                modeRequirements,
+                permissionProfiles: [{id: "team-default", description: null, allowed: true}],
+                approvalPolicy: "never",
+            });
+
+            const modeOption = response.configOptions?.find(option => option.id === MODE_CONFIG_ID);
+            await expect(JSON.stringify({modes: response.modes, modeOption}, null, 2))
+                .toMatchFileSnapshot(`data/session-config-options-mode-requirements-${name}.json`);
+        },
+    );
+
+    it("rejects an initial or selected mode that managed requirements disallow", async () => {
+        vi.stubEnv("INITIAL_AGENT_MODE", AgentMode.AgentAutoReview.id);
+        const {fast} = buildModels();
+        const {codexAcpAgent, response} = await createSession("fast-model[medium]", [fast], {
+            modeRequirements: {allowedApprovalsReviewers: ["user"]},
+        });
+
+        expect(response.modes?.currentModeId).toBe(AgentMode.Agent.id);
+        await expect(codexAcpAgent.setSessionMode({sessionId: "session-id", modeId: AgentMode.AgentAutoReview.id}))
+            .rejects.toMatchObject({code: -32602});
+        expect(codexAcpAgent.getSessionState("session-id").agentMode).toBe(AgentMode.Agent);
+    });
+
     it("keeps the legacy models list as combined model/effort entries", async () => {
         const {fast, slow} = buildModels();
         const {response} = await createSession("fast-model[medium]", [fast, slow]);
@@ -359,8 +397,7 @@ describe("Session config options", () => {
         const appServer = fixture.getCodexAppServerClient();
         vi.spyOn(appServer, "listSkills").mockResolvedValue({data: []});
         const turn: Turn = {
-            id: "turn-id", rootTurnId: null,
-            clientTurnId: null, items: [], itemsView: "notLoaded", status: "inProgress", error: null,
+            id: "turn-id", clientTurnId: null, rootTurnId: null, items: [], itemsView: "notLoaded", status: "inProgress", error: null,
             startedAt: null, completedAt: null, durationMs: null,
         };
         const turnStart = vi.spyOn(appServer, "turnStart").mockResolvedValue({turn});

@@ -458,6 +458,8 @@ export function createTestSessionState(overrides?: Partial<SessionState>): Sessi
         promptTokenUsage: null,
         threadHasHistory: true,
         hasTurn: false,
+        lastEndedTurnId: null,
+        endCursorEntity: null,
         rewindable: false,
         rolloutPath: null,
         rewinding: false,
@@ -478,6 +480,8 @@ export function createTestSessionState(overrides?: Partial<SessionState>): Sessi
         collaborationMode: DEFAULT_COLLABORATION_MODE,
         fastModeEnabled: false,
         currentModelSupportsFast: false,
+        speedTier: null,
+        currentModelSpeedTiers: [],
         clientCapabilities: ClientCapabilities.from({_meta: {terminal_output_delta: true, jetbrains: {air: {version: 1}}}}),
         goalRevision: 0,
         sessionTitle: null,
@@ -556,8 +560,7 @@ export function setupPromptTestSession(sessionOverrides?: Partial<SessionState>)
 export function mockPromptTurn(fixture: CodexMockTestFixture, sessionId: string) {
     const codexAppServerClient = fixture.getCodexAppServerClient();
     const turn: Turn = {
-        id: "turn-id", items: [], rootTurnId: null,
-        clientTurnId: null, itemsView: "notLoaded", status: "inProgress",
+        id: "turn-id", items: [], clientTurnId: null, rootTurnId: null, itemsView: "notLoaded", status: "inProgress",
         error: null, startedAt: null, completedAt: null, durationMs: null,
     };
     const turnStartSpy = vi.spyOn(codexAppServerClient, "turnStart").mockResolvedValue({turn});

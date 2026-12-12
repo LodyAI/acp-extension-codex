@@ -73,7 +73,6 @@
         "type": "text"
       },
       "messageId": "first",
-      "_meta": {},
       "sessionUpdate": "agent_message_chunk"
     }
   },
@@ -141,7 +140,6 @@
         "type": "text"
       },
       "messageId": "second",
-      "_meta": {},
       "sessionUpdate": "agent_message_chunk"
     }
   },

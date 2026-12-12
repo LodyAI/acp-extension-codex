@@ -42,7 +42,6 @@ export function startCodexConnection(
     const spawnEnv = {...(env ?? process.env)};
     const processToken = spawnEnv['LODY_CODEX_PROCESS_TOKEN'];
     delete spawnEnv['LODY_CODEX_PROCESS_TOKEN'];
-    const spawnOptions = {env: spawnEnv, windowsHide: true};
     const managedConfig = spawnEnv['LODY_CODEX_PROFILE_CONFIG'];
     const args = managedConfig ? profileStartupArgs(JSON.parse(managedConfig)) : [];
     args.push(...appServerStartupArgs);
@@ -57,17 +56,7 @@ export function startCodexConnection(
         nativeProof = path.join(processDirectory, `${processToken}.native.json`);
     }
 
-
-    let codex: ChildProcessWithoutNullStreams;
-    if (codexPath) {
-        // cross-spawn runs `.cmd` shims through cmd.exe with correct escaping for the TOML hook override.
-        codex = process.platform === "win32"
-            ? crossSpawn(codexPath, args, spawnOptions) as ChildProcessWithoutNullStreams
-            : spawn(codexPath, args, spawnOptions);
-    } else {
-        const bundledCodexPath = require.resolve("@openai/codex/bin/codex.js");
-        codex = spawn(process.execPath, [bundledCodexPath, ...args], spawnOptions);
-    }
+    const codex = spawnCodexProcess(codexPath, args, spawnEnv);
 
     attachLogs(codex);
     // A write to a process that is dying fails with EPIPE. Without a listener that error would end the adapter.
@@ -123,6 +112,25 @@ function profileStartupArgs(config: unknown): string[] {
         if (!/^[a-z_]+$/.test(key)) throw new Error('Invalid managed Codex startup key');
         return ['-c', `${key}=${toml(value)}`];
     });
+}
+
+/** Runs the Codex binary at `codexPath` with `args`, else the bundled `@openai/codex`. */
+export function spawnCodexProcess(
+    codexPath: string | undefined,
+    args: string[],
+    env: NodeJS.ProcessEnv,
+): ChildProcessWithoutNullStreams {
+    const spawnEnv = {...env};
+    delete spawnEnv['LODY_CODEX_PROCESS_TOKEN'];
+    const spawnOptions = {env: spawnEnv, windowsHide: true};
+    if (codexPath) {
+        // cross-spawn runs `.cmd` shims through cmd.exe with correct escaping for the TOML hook override.
+        return process.platform === "win32"
+            ? crossSpawn(codexPath, args, spawnOptions) as ChildProcessWithoutNullStreams
+            : spawn(codexPath, args, spawnOptions);
+    }
+    const bundledCodexPath = require.resolve("@openai/codex/bin/codex.js");
+    return spawn(process.execPath, [bundledCodexPath, ...args], spawnOptions);
 }
 
 /**
