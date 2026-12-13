@@ -32,7 +32,7 @@ export function promptSuggestionsMeta(text: string | null): Record<string, unkno
 }
 
 /** Publishes `text` to the client; `null` clears the suggestion the client holds. */
-export type PublishPromptSuggestion = (text: string | null) => Promise<void>;
+export type PublishPromptSuggestion = (text: string | null, sourceTurnId: string) => Promise<void>;
 
 /**
  * Predicts the follow-up prompt of a finished turn with `thread/sample`: one model response on an ephemeral fork
@@ -40,7 +40,7 @@ export type PublishPromptSuggestion = (text: string | null) => Promise<void>;
  */
 export class PromptSuggestionGenerator {
     private generation = 0;
-    private lastPublished: string | null = null;
+    private lastPublished: {text: string; sourceTurnId: string} | null = null;
 
     constructor(
         private client: CodexAppServerClient,
@@ -67,7 +67,7 @@ export class PromptSuggestionGenerator {
     clear(): Promise<void> | null {
         this.invalidate();
         if (this.lastPublished === null) return null;
-        return this.publishIfChanged(null).catch(() => {
+        return this.publishIfChanged(null, this.lastPublished.sourceTurnId).catch(() => {
             // best-effort
         });
     }
@@ -89,13 +89,13 @@ export class PromptSuggestionGenerator {
         });
 
         if (generation !== this.generation) return;
-        await this.publishIfChanged(parseSuggestion(response.text));
+        await this.publishIfChanged(parseSuggestion(response.text), response.sourceTurnId);
     }
 
-    private async publishIfChanged(text: string | null): Promise<void> {
-        if (text === this.lastPublished) return;
-        this.lastPublished = text;
-        await this.publish(text);
+    private async publishIfChanged(text: string | null, sourceTurnId: string): Promise<void> {
+        if (text === (this.lastPublished?.text ?? null)) return;
+        this.lastPublished = text === null ? null : {text, sourceTurnId};
+        await this.publish(text, sourceTurnId);
     }
 }
 

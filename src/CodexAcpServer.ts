@@ -2,7 +2,7 @@ import {publishLodySessionMetadata} from "./AcpExtensions";
 import {clientSupportsNotices} from "./SessionNotice";
 import {GOAL_EXTENSION_VERSION, GOAL_CONTROL_ACTIONS} from "./GoalExtension";
 import * as acp from "@agentclientprotocol/sdk/unstable";
-import {supportsLodySubagentEvents} from "acp-extension-core";
+import {LODY_EXTENSION_METHODS, type LodyPromptSuggestion, supportsLodySubagentEvents} from "acp-extension-core";
 import {RequestError, type SessionId, type SessionModeState} from "@agentclientprotocol/sdk/unstable";
 import {CodexEventHandler, type CompletedPlan, sanitizeProviderErrorText, failureWasReported, SessionFailureIds} from "./CodexEventHandler";
 import {AccountQuota, readAccountQuota} from "./AccountQuota";
@@ -419,7 +419,7 @@ export interface SessionState extends SessionIndexTitleState, SessionOptionState
     sessionTitle: string | null;
     sessionTitleSource: "unset" | "fallback" | "explicit" | "unknown";
     sessionFailure?: SessionFailure;
-    /** AIR fallback for clients without native prompt suggestions. */
+    /** Best-effort follow-up sampling for Core and AIR clients. */
     promptSuggestions?: PromptSuggestionGenerator | undefined;
     subagents: SubagentEventRouter;
     subagentTransition?: Promise<void>;
@@ -5445,10 +5445,20 @@ export class CodexAcpServer {
     }
 
     private createPromptSuggestions(sessionState: SessionState): PromptSuggestionGenerator | undefined {
-        // Native predictions retain provider identity and take precedence over AIR sampling.
-        if (sessionState.clientCapabilities.promptSuggestions
-            || !sessionState.clientCapabilities.airClient || !promptSuggestionsEnabled()) return undefined;
-        return new PromptSuggestionGenerator(this.codexAcpClient.appServerClient, async text => {
+        const {promptSuggestions, airClient} = sessionState.clientCapabilities;
+        if ((!promptSuggestions && !airClient) || !promptSuggestionsEnabled()) return undefined;
+
+        // Codex 0.177.3 exposes prediction events but does not implement prediction requests.
+        return new PromptSuggestionGenerator(this.codexAcpClient.appServerClient, async (text, sourceTurnId) => {
+            if (promptSuggestions) {
+                const update: LodyPromptSuggestion = {
+                    sessionId: sessionState.sessionId,
+                    sourceTurnId,
+                    result: {type: "completed", text},
+                };
+                await this.connection.notify(LODY_EXTENSION_METHODS.sessionPromptSuggestion, update);
+                return;
+            }
             await new ACPSessionConnection(this.connection, sessionState.sessionId).update({
                 sessionUpdate: "session_info_update",
                 _meta: promptSuggestionsMeta(text),

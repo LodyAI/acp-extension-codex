@@ -136,6 +136,8 @@
 - Gate Core suggestion notifications on the client's `promptSuggestions` v1.
   Keep them outside assistant content and prompt lifecycle. Preserve native
   identity; never assign the receiving turn as the suggestion's source.
+- Sample at most once per eligible turn. Use the sample's source turn for
+  the suggestion and its clear, and prefer Core delivery when AIR is also present.
 
 ## MCP Apps
 

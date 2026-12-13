@@ -60,7 +60,7 @@ remaining race with two pinned native processes, synthetic file-backed tokens,
 and an isolated local refresh endpoint; it uses no real account or keyring.
 - `CODEX_ACP_APP_SERVER_CRASH_LIMIT` - how many crashes of the Codex app-server in the crash window stop its automatic restart (default `5`).
 - `CODEX_ACP_APP_SERVER_CRASH_WINDOW_MS` - the crash window in milliseconds (default `300000`, 5 minutes).
-- `CODEX_ACP_PROMPT_SUGGESTIONS` - set to `false` to turn off the AIR follow-up prediction fallback. It costs one extra model call per turn on the session's model, mostly from cached context. Clients negotiating Core `promptSuggestions` use native predictions instead; this setting does not disable those notifications.
+- `CODEX_ACP_PROMPT_SUGGESTIONS` - set to `false` to disable follow-up sampling for Core and AIR. Each eligible turn uses one extra call to the session model. Native prediction notifications remain enabled.
 
 ### Quick start
 
@@ -562,8 +562,12 @@ agent capability object. Clients declaring the same capability receive
 `_lody/session/prompt_suggestion` notifications for the owning root thread,
 including after a prompt finishes. `thread/prediction/updated` preserves
 `sourceTurnId` and its completed/text-null/failed result without creating assistant
-messages or changing prompt outcomes. No request is made to generate predictions;
-native runtime settings and availability remain authoritative.
+messages or changing prompt outcomes. Codex 0.177.3 leaves `thread/prediction/request`
+unimplemented, so after a successful ordinary turn outside plan mode the adapter
+uses `thread/sample` on the session thread. Core clients receive the sampled
+text with its source turn ID. AIR-only clients receive session metadata.
+A new prompt drops pending results and clears a published suggestion with
+its original turn ID. Sampling failures do not fail the prompt.
 
 The prompt-suggestion contract is provided by the pinned
 `acp-extension-core@0.4.0` dependency.
