@@ -29,7 +29,7 @@ describe("PromptSuggestionGenerator", () => {
         const {generator, publish, threadSample} = createGenerator(vi.fn().mockResolvedValue(suggestionSample("  Run the tests  ")));
 
         generator.onTurnCompleted("thread-1", "turn-1");
-        await vi.waitFor(() => expect(publish).toHaveBeenCalledWith("Run the tests"));
+        await vi.waitFor(() => expect(publish).toHaveBeenCalledWith("Run the tests", "t"));
 
         const params = threadSample.mock.calls[0]![0] as {threadId: string; expectedTurnId: string; prompt: string; effort: string};
         expect({...params, prompt: undefined}).toEqual({threadId: "thread-1", expectedTurnId: "turn-1", prompt: undefined, effort: "high"});
@@ -66,7 +66,7 @@ describe("PromptSuggestionGenerator", () => {
         generator.onTurnCompleted("thread", "turn-2");
         await vi.waitFor(() => expect(publish).toHaveBeenCalledTimes(2));
 
-        expect(publish.mock.calls).toEqual([["Run the tests"], [null]]);
+        expect(publish.mock.calls).toEqual([["Run the tests", "t"], [null, "t"]]);
     });
 
     /** The same suggestion twice in a row is published once. */
@@ -110,7 +110,7 @@ describe("PromptSuggestionGenerator", () => {
         first.resolve(suggestionSample("Old"));
         await flush();
 
-        expect(publish.mock.calls).toEqual([["New"]]);
+        expect(publish.mock.calls).toEqual([["New", "t"]]);
     });
 
     /** clear() sends the clear update only when something is held, and drops a result in flight. */
@@ -131,7 +131,7 @@ describe("PromptSuggestionGenerator", () => {
         result.resolve(suggestionSample("Late"));
         await flush();
 
-        expect(publish.mock.calls).toEqual([["Run the tests"], [null]]);
+        expect(publish.mock.calls).toEqual([["Run the tests", "t"], [null, "t"]]);
     });
 
     /** A rejected sample (for example a stale source turn) and a failing publish never surface. */

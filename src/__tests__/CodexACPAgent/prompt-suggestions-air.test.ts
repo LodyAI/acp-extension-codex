@@ -51,17 +51,18 @@ describe.each([1, 2] as const)("predicted follow-up prompt over ACP v%i", (proto
     afterEach(() => {
         closeClient?.();
         closeClient = null;
+        vi.unstubAllEnvs();
         vi.clearAllMocks();
     });
 
     let sampleParams: Array<Record<string, unknown>> = [];
 
-    function connect(air: boolean, native = false) {
+    function connect(air: boolean, core = false) {
         sampleParams = [];
-        const capabilities = {_meta: {...airCapabilities._meta,
-            ...(native ? {lody: {promptSuggestions: {version: 1}}} : {})}};
+        const capabilities = {_meta: {...(air ? airCapabilities._meta : {}),
+            ...(core ? {lody: {promptSuggestions: {version: 1}}} : {})}};
         return connectSession(protocolVersion, {
-            ...(air ? {clientCapabilities: capabilities, v1ClientCapabilities: capabilities} : {}),
+            clientCapabilities: capabilities, v1ClientCapabilities: capabilities,
             codexResponses: {
                 "thread/sample": async params => {
                     sampleParams.push(params as Record<string, unknown>);
@@ -105,8 +106,8 @@ describe.each([1, 2] as const)("predicted follow-up prompt over ACP v%i", (proto
         expect(sampleParams[0]).toMatchObject({threadId: sessionId, expectedTurnId: "turn-1"});
     });
 
-    /** A client that is not AIR never receives a prediction and no sample is requested. */
-    it("sends nothing to a client that is not AIR", async () => {
+    /** A client without either capability never receives a prediction and no sample is requested. */
+    it("skips sampling without either capability", async () => {
         const client = await connect(false);
         closeClient = () => client.connection.close();
 
@@ -117,15 +118,34 @@ describe.each([1, 2] as const)("predicted follow-up prompt over ACP v%i", (proto
         expect(sampleParams).toEqual([]);
     });
 
-    it("does not sample when an AIR client also negotiates native Core predictions", async () => {
-        const client = await connect(true, true);
+    function coreUpdates(client: PromptSession) {
+        return client.wireMessages.flatMap(message =>
+            "method" in message && message.method === "_lody/session/prompt_suggestion" ? [message.params] : []);
+    }
+
+    it.each([false, true])("delivers only Core suggestions with their source turns (AIR=%s)", async air => {
+        const client = await connect(air, true);
         closeClient = () => client.connection.close();
+        const update = (sourceTurnId: string, text: string | null) =>
+            ({sessionId, sourceTurnId, result: {type: "completed", text}});
 
         await runTurn(client, protocolVersion, 0, "Fix the bug", "Fixed the bug.");
-        await settle();
-
+        await vi.waitFor(() => expect(coreUpdates(client)).toEqual([update("turn-1", "Run the tests")]));
+        await runTurn(client, protocolVersion, 1, "Change the fix", "Done.");
+        await vi.waitFor(() => expect(coreUpdates(client)).toEqual([
+            update("turn-1", "Run the tests"), update("turn-1", null), update("turn-2", "Run the tests"),
+        ]));
         expect(suggestionUpdates(client)).toEqual([]);
+        expect(sampleParams.map(params => params["expectedTurnId"])).toEqual(["turn-1", "turn-2"]);
+    });
+
+    it("skips Core sampling when disabled", async () => {
+        vi.stubEnv("CODEX_ACP_PROMPT_SUGGESTIONS", "false");
+        const client = await connect(false, true);
+        closeClient = () => client.connection.close();
+        await runTurn(client, protocolVersion, 0, "Fix the bug", "Fixed the bug.");
         expect(sampleParams).toEqual([]);
+        expect(coreUpdates(client)).toEqual([]);
     });
 
     /** In plan mode no prediction is requested or published. */
